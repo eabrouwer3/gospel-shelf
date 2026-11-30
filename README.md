@@ -42,6 +42,10 @@ Requires [Bun](https://bun.sh) 1.4+.
 bun install
 bun shelf list                              # available collections
 bun shelf build fair-ces-rebuttal           # writes build/books/fair-ces-rebuttal.epub
+bun shelf build book-of-mormon-topic --topic "Faith in Jesus Christ"
+bun shelf build gospel-library --uri /manual/come-follow-me-for-home-and-church-old-testament-2026
+bun shelf build liahona --issue 2026/11     # also friend, ftsoy; newest issue by default
+bun shelf build interpreter-volume --volume 69
 bun shelf send fair-ces-rebuttal --to you@kindle.com   # needs RESEND_API_KEY and SHELF_FROM_EMAIL
 bun test
 bun run check                               # svelte-check

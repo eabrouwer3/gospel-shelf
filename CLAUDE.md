@@ -9,7 +9,7 @@ product and docs/permissions.md for content licensing.
 - `bun test`: unit tests (`*.test.ts` next to the code, using `bun:test`)
 - `bun run check`: svelte-check / TypeScript
 - `bun run lint` / `bun run format`: prettier and eslint
-- `bun shelf build <collection>` / `bun shelf send <collection> --to <email>`: CLI in `scripts/shelf.ts`
+- `bun shelf list`, `bun shelf build <collection> [--param value]`, `bun shelf send <collection> --to <email>`: CLI in `scripts/shelf.ts`
 - `bun scripts/sample-epub.ts build/sample.epub` and then epubcheck: what CI does to validate EPUB output
 
 ## Layout
@@ -17,11 +17,11 @@ product and docs/permissions.md for content licensing.
 - `src/lib/server/shelf/`: the book pipeline. It doesn't depend on SvelteKit, so the CLI and the worker import it directly.
   - `model.ts`: `Book`, `Chapter`, `Note`, `LinkedArticle`, `LinkSource`
   - `sources/`: one adapter per site. `fair.ts` (WordPress REST + MediaWiki API),
-    `church.ts` (the unofficial study content API used by churchofjesuschrist.org),
+    `church.ts` (the unofficial study content and table-of-contents APIs used by churchofjesuschrist.org: linked passages, whole books, magazine issues),
     `interpreter.ts` (the publisher's own per-article EPUBs)
   - `links.ts`: pulls linked pages into the appendix, one level deep; other links become plain text
   - `epub.ts`: EPUB3 writer. Spine order: title, chapters, sources, linked-article index, linked articles
-  - `collections.ts`: named recipes users pick, each with a `permission`
+  - `collections.ts`: named recipes users pick, each with `params` and a `permission`. `build` returns the finished EPUB; Interpreter volumes are passed through unchanged
   - `http.ts`: all outbound fetches go through this (disk cache, concurrency limit, retries)
 - `src/routes/`: SvelteKit portal (phase 3)
 

@@ -22,6 +22,8 @@ export type Chapter = {
 	sourceUrl: string;
 	notes: Note[];
 	popups?: Popup[];
+	/** Groups chapters in the table of contents, e.g. "1 Nephi". */
+	section?: string;
 };
 
 export type LinkedArticle = {

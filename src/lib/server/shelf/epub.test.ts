@@ -47,3 +47,23 @@ describe('buildEpub', () => {
 		}
 	});
 });
+
+describe('buildEpub table of contents', () => {
+	it('nests consecutive chapters under their section', async () => {
+		const sectioned = await JSZip.loadAsync(
+			await buildEpub({
+				...book,
+				chapters: [
+					{ ...book.chapters[1], title: '1 Nephi 1', section: '1 Nephi' },
+					{ ...book.chapters[1], title: '1 Nephi 2', section: '1 Nephi' },
+					{ ...book.chapters[1], title: 'Introduction' }
+				],
+				linked: []
+			})
+		);
+		const nav = await sectioned.file('OEBPS/nav.xhtml')!.async('string');
+		expect(nav).toContain(
+			'<li><a href="chapter-001.xhtml">1 Nephi</a><ol><li><a href="chapter-001.xhtml">1 Nephi 1</a></li><li><a href="chapter-002.xhtml">1 Nephi 2</a></li></ol></li><li><a href="chapter-003.xhtml">Introduction</a></li>'
+		);
+	});
+});

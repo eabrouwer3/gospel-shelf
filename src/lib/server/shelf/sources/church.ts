@@ -1,5 +1,5 @@
-import { fetchJson } from '../http';
-import type { LinkSource } from '../model';
+import { fetchJson, fetchText } from '../http';
+import type { Chapter, LinkSource } from '../model';
 import { escapeXml, loadFragment, sanitize, serialize } from '../xhtml';
 
 type StudyFootnote = { id: string; marker: string; text: string };
@@ -8,7 +8,16 @@ type StudyPage = {
 	content: { body: string; footnotes?: Record<string, StudyFootnote> };
 };
 
+type TocEntry = {
+	content?: { uri: string; title: string };
+	section?: { title?: string; entries?: TocEntry[] };
+};
+type Toc = { title: string; uri: string; entries: TocEntry[] };
+
 export type StudyReference = { uri: string; verses: number[] };
+
+const origin = 'https://www.churchofjesuschrist.org';
+const imageWidth = 1000;
 
 function expandVerses(spec: string): number[] {
 	return spec
@@ -46,15 +55,19 @@ function formatVerses(verses: number[]) {
 	return ranges.join(', ');
 }
 
-/** Turns a study page into book XHTML: just the cited verses for scripture, or the page with its footnotes. */
+/**
+ * Turns a study page into book XHTML: just the cited verses for scripture, or the whole
+ * page. Whole pages keep their byline, kicker and chapter summary, and their numbered
+ * footnotes; scripture study notes (the a/b/c cross-reference markers) are dropped.
+ */
 export function renderStudyPage(page: StudyPage, verses: number[]) {
 	const $ = loadFragment(page.content.body);
-	$('header, p.reference, p.short-reference, p.title-number').remove();
+	$('p.reference, p.short-reference, p.title-number, header h1').remove();
+	$('a.study-note-ref').each((_, ref) => {
+		$(ref).replaceWith($(ref).text());
+	});
 	if (verses.length) {
 		const wanted = new Set(verses.map((verse) => `p${verse}`));
-		$('a.study-note-ref').each((_, ref) => {
-			$(ref).replaceWith($(ref).text());
-		});
 		const html = $('p.verse')
 			.filter((_, verse) => wanted.has($(verse).attr('id') ?? ''))
 			.toArray()
@@ -63,15 +76,95 @@ export function renderStudyPage(page: StudyPage, verses: number[]) {
 		return { title: `${page.meta.title}:${formatVerses(verses)}`, html: sanitize(html) };
 	}
 
-	$('a.note-ref, a.study-note-ref').each((_, ref) => {
+	$('header').each((_, header) => {
+		$(header).replaceWith($(header).contents());
+	});
+	$('p.study-summary, p.kicker').each((_, summary) => {
+		$(summary).html(`<em>${$(summary).html() ?? ''}</em>`);
+	});
+	$('img').each((_, image) => {
+		const src = $(image).attr('src') ?? '';
+		$(image).attr(
+			'src',
+			src.replace(/\/full\/[^/]+\/0\/default/, `/full/!${imageWidth},/0/default`)
+		);
+	});
+	const referenced = new Set(
+		$('a.note-ref')
+			.toArray()
+			.map((ref) => ($(ref).attr('href') ?? '').slice(1))
+	);
+	$('a.note-ref').each((_, ref) => {
 		const marker = $(ref).find('sup.marker').attr('data-value') ?? '';
 		$(ref).html(`<sup>${escapeXml(marker)}</sup>`);
 	});
 	const footnotes = Object.values(page.content.footnotes ?? {})
+		.filter((note) => referenced.has(note.id))
 		.map((note) => `<li id="${note.id}">${note.text}</li>`)
 		.join('');
 	const notesHtml = footnotes ? `<h2>Notes</h2><ol>${footnotes}</ol>` : '';
 	return { title: page.meta.title, html: sanitize(serialize($) + notesHtml) };
+}
+
+function fetchStudyPage(uri: string) {
+	return fetchJson<StudyPage>(
+		`${origin}/study/api/v3/language-pages/type/content?lang=eng&uri=${encodeURIComponent(uri)}`
+	);
+}
+
+/** Flattens a table of contents into readable pages, skipping the "Contents" index pages. */
+export function tocPages(toc: Toc) {
+	const pages: { uri: string; title: string; section?: string }[] = [];
+	const walk = (entries: TocEntry[], section?: string) => {
+		for (const entry of entries) {
+			if (entry.section) walk(entry.section.entries ?? [], entry.section.title ?? section);
+			else if (entry.content && entry.content.title !== 'Contents' && entry.content.uri !== toc.uri)
+				pages.push({ ...entry.content, section });
+		}
+	};
+	walk(toc.entries);
+	return pages;
+}
+
+/** Fetches a whole Gospel Library publication (book, manual, scripture volume or magazine issue) as chapters. */
+export async function fetchChurchBook(
+	uri: string
+): Promise<{ title: string; chapters: Chapter[] }> {
+	const toc = await fetchJson<Toc>(
+		`${origin}/study/api/v3/language-pages/type/toc?lang=eng&uri=${encodeURIComponent(uri)}`
+	);
+	const chapters = await Promise.all(
+		tocPages(toc).map(async (entry) => ({
+			title: entry.title.replace(/\u00a0/g, ' '),
+			section: entry.section,
+			sourceUrl: `${origin}/study${entry.uri}?lang=eng`,
+			html: renderStudyPage(await fetchStudyPage(entry.uri), []).html,
+			notes: []
+		}))
+	);
+	return { title: toc.title, chapters };
+}
+
+export const magazines = {
+	liahona: 'Liahona',
+	friend: 'Friend',
+	ftsoy: 'For the Strength of Youth'
+} as const;
+export type Magazine = keyof typeof magazines;
+
+/** Finds the newest issue (e.g. `/liahona/2026/12`) listed on a magazine's landing page, refreshed daily. */
+export async function latestIssueUri(magazine: Magazine) {
+	const landing = await fetchText(
+		`${origin}/study/magazines/${magazine === 'ftsoy' ? 'for-the-strength-of-youth' : magazine}?lang=eng`,
+		{
+			maxAgeSeconds: 24 * 60 * 60
+		}
+	);
+	const issues = [
+		...landing.matchAll(new RegExp(`/study(/${magazine}/\\d{4}/\\d{2})\\b`, 'g'))
+	].map((match) => match[1]);
+	if (!issues.length) throw new Error(`No issues found for ${magazine}`);
+	return issues.sort().at(-1)!;
 }
 
 export const churchLinks: LinkSource = {
@@ -84,13 +177,17 @@ export const churchLinks: LinkSource = {
 	},
 	async fetch(url) {
 		const { uri, verses } = parseStudyUrl(url)!;
-		const page = await fetchJson<StudyPage>(
-			`https://www.churchofjesuschrist.org/study/api/v3/language-pages/type/content?lang=eng&uri=${encodeURIComponent(uri)}`
-		);
+		const page = await fetchStudyPage(uri);
 		return {
 			...renderStudyPage(page, verses),
 			sourceUrl: url.href,
 			group: uri.startsWith('/scriptures/') ? 'Scriptures' : 'Church'
 		};
 	}
+};
+
+/** Church links limited to scripture, for Church books whose other links (talks, manuals) would balloon the appendix. */
+export const scriptureLinks: LinkSource = {
+	...churchLinks,
+	handles: (url) => churchLinks.handles(url) && parseStudyUrl(url)!.uri.startsWith('/scriptures/')
 };

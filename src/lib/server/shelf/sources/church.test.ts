@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseStudyUrl, renderStudyPage } from './church';
+import { parseStudyUrl, renderStudyPage, tocPages } from './church';
 
 describe('parseStudyUrl', () => {
 	it.each([
@@ -64,5 +64,65 @@ describe('renderStudyPage', () => {
 		);
 		expect(rendered.html).toContain('<a href="#note1"><sup>1</sup></a>');
 		expect(rendered.html).toContain('<li id="note1"><p>A source.</p></li>');
+	});
+
+	it('renders a whole chapter with its summary but without study notes', () => {
+		const rendered = renderStudyPage(
+			{
+				meta: { title: '1 Nephi 8' },
+				content: {
+					body: `<header><p class="title-number">Chapter 8</p><p class="study-summary">Lehi sees a vision.</p></header>
+<p class="verse" id="p1"><span>1 </span>We gathered <a class="study-note-ref" href="#note1_a"><sup class="marker" data-value="a"></sup>seeds</a>.</p>`,
+					footnotes: { note1_a: { id: 'note1_a', marker: '1a', text: '<p>Cross reference.</p>' } }
+				}
+			},
+			[]
+		);
+		expect(rendered.html).toBe(
+			'<p><em>Lehi sees a vision.</em></p>\n<p id="p1"><span>1 </span>We gathered seeds.</p>'
+		);
+	});
+
+	it('keeps article bylines and asks for e-reader sized images', () => {
+		const rendered = renderStudyPage(
+			{
+				meta: { title: 'Article' },
+				content: {
+					body: `<header><h1>Article</h1><div class="byline"><p class="author-name">By Someone</p></div></header>
+<p><img src="https://www.churchofjesuschrist.org/imgs/abc/full/%21200%2C/0/default" alt="x"/></p>`
+				}
+			},
+			[]
+		);
+		expect(rendered.html).not.toContain('<h1>');
+		expect(rendered.html).toContain('<p>By Someone</p>');
+		expect(rendered.html).toContain('/imgs/abc/full/!1000,/0/default');
+	});
+});
+
+describe('tocPages', () => {
+	it('flattens nested sections and skips index pages', () => {
+		expect(
+			tocPages({
+				title: 'The Book of Mormon',
+				uri: '/scriptures/bofm',
+				entries: [
+					{ content: { uri: '/scriptures/bofm', title: 'Contents' } },
+					{ content: { uri: '/scriptures/bofm/introduction', title: 'Introduction' } },
+					{
+						section: {
+							title: '1 Nephi',
+							entries: [
+								{ content: { uri: '/scriptures/bofm/1-ne', title: 'Contents' } },
+								{ content: { uri: '/scriptures/bofm/1-ne/1', title: '1 Nephi 1' } }
+							]
+						}
+					}
+				]
+			})
+		).toEqual([
+			{ uri: '/scriptures/bofm/introduction', title: 'Introduction', section: undefined },
+			{ uri: '/scriptures/bofm/1-ne/1', title: '1 Nephi 1', section: '1 Nephi' }
+		]);
 	});
 });

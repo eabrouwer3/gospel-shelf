@@ -1,24 +1,36 @@
 import { parseArgs } from 'node:util';
 import { collections, findCollection } from '../src/lib/server/shelf/collections';
 import { emailBook } from '../src/lib/server/shelf/delivery/email';
-import { buildEpub } from '../src/lib/server/shelf/epub';
+
+const paramNames = [
+	...new Set(collections.flatMap((collection) => collection.params.map((param) => param.name)))
+];
 
 const usage = `Usage:
   bun shelf list
-  bun shelf build <collection> [-o out.epub]
-  bun shelf send <collection> --to you@kindle.com`;
+  bun shelf build <collection> [--param value ...] [-o out.epub]
+  bun shelf send <collection> [--param value ...] --to you@kindle.com`;
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
-	options: { out: { type: 'string', short: 'o' }, to: { type: 'string' } }
+	options: {
+		out: { type: 'string', short: 'o' },
+		to: { type: 'string' },
+		...Object.fromEntries(paramNames.map((name) => [name, { type: 'string' as const }]))
+	}
 });
 const [command, collectionId] = positionals;
 
 if (command === 'list') {
-	for (const collection of collections)
+	for (const collection of collections) {
 		console.log(
-			`${collection.id.padEnd(24)} ${collection.permission.padEnd(8)} ${collection.title}`
+			`${collection.id.padEnd(22)} ${collection.permission.padEnd(8)} ${collection.title}`
 		);
+		for (const param of collection.params)
+			console.log(
+				`${''.padEnd(32)}--${param.name}${param.required ? '' : ' (optional)'}: ${param.description}`
+			);
+	}
 	process.exit(0);
 }
 
@@ -28,18 +40,16 @@ if (!['build', 'send'].includes(command) || !collection || (command === 'send' &
 	process.exit(1);
 }
 
-const book = await collection.build();
-const bytes = await buildEpub(book);
-const fileName = `${collection.id}.epub`;
-console.log(
-	`Built ${fileName}: ${book.chapters.length} chapters, ${book.linked.length} linked articles, ${(bytes.byteLength / 1024 / 1024).toFixed(1)} MB`
-);
+const optionValues = values as Record<string, string | undefined>;
+const params = Object.fromEntries(paramNames.map((name) => [name, optionValues[name]]));
+const book = await collection.build(params);
+console.log(`Built ${book.fileName}: ${book.summary}`);
 
 if (command === 'build') {
-	const out = values.out ?? `build/books/${fileName}`;
-	await Bun.write(out, bytes);
+	const out = values.out ?? `build/books/${book.fileName}`;
+	await Bun.write(out, book.epub);
 	console.log(`Wrote ${out}`);
 } else {
-	await emailBook({ to: values.to!, fileName, bytes, title: book.title });
+	await emailBook({ to: values.to!, fileName: book.fileName, bytes: book.epub, title: book.title });
 	console.log(`Sent to ${values.to}`);
 }

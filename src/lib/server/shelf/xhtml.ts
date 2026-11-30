@@ -172,6 +172,12 @@ export function sanitize(html: string): string {
 		}
 	}
 
+	$('figure').each((_, figure) => {
+		const [caption, ...extra] = $(figure).children('figcaption').toArray();
+		for (const node of extra) node.tagName = 'div';
+		if (caption) $(figure).append(caption);
+	});
+
 	const seenIds = new Set<string>();
 	$('[id]').each((_, node) => {
 		const id = $(node).attr('id')!;

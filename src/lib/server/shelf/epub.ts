@@ -93,8 +93,9 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 	);
 
 	const images: ImageAsset[] = [];
+	const embeddedImages = new Map<string, string>();
 	for (const [index, chapter] of book.chapters.entries()) {
-		const embedded = await embedImages(chapter.html, chapter.sourceUrl, `chapter-${index + 1}`);
+		const embedded = await embedImages(chapter.html, chapter.sourceUrl, embeddedImages);
 		images.push(...embedded.assets);
 		const sourcesLink =
 			chapter.notes.length || chapter.popups?.length
@@ -156,12 +157,19 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 		}
 	}
 
-	const navItems = [
-		`<li><a href="title.xhtml">${escapeXml(book.title)}</a></li>`,
-		...book.chapters.map(
-			(chapter, index) => `<li><a href="${chapterFile(index)}">${escapeXml(chapter.title)}</a></li>`
-		)
-	];
+	const navItems = [`<li><a href="title.xhtml">${escapeXml(book.title)}</a></li>`];
+	for (const [index, chapter] of book.chapters.entries()) {
+		const item = `<li><a href="${chapterFile(index)}">${escapeXml(chapter.title)}</a></li>`;
+		if (!chapter.section) navItems.push(item);
+		else if (book.chapters[index - 1]?.section === chapter.section)
+			navItems[navItems.length - 1] = navItems
+				.at(-1)!
+				.replace(/<\/ol><\/li>$/, `${item}</ol></li>`);
+		else
+			navItems.push(
+				`<li><a href="${chapterFile(index)}">${escapeXml(chapter.section)}</a><ol>${item}</ol></li>`
+			);
+	}
 	const withNotes = book.chapters.flatMap((chapter, index) =>
 		chapter.notes.length || chapter.popups?.length ? [{ chapter, index }] : []
 	);

@@ -92,3 +92,27 @@ describe('materializeLinks with scripture', () => {
 		]);
 	});
 });
+
+describe('materializeLinks within one book', () => {
+	it('points links to another chapter of the same book at that chapter instead of fetching it', async () => {
+		const book = await materializeLinks(
+			[
+				{
+					title: 'One',
+					sourceUrl: 'https://www.fairlatterdaysaints.org/one',
+					html: '<p><a href="/two">next</a></p>',
+					notes: []
+				},
+				{
+					title: 'Two',
+					sourceUrl: 'https://www.fairlatterdaysaints.org/two',
+					html: '<p>Two.</p>',
+					notes: []
+				}
+			],
+			[fakeSource]
+		);
+		expect(book.chapters[0].html).toBe('<p><a href="chapter-002.xhtml">next</a></p>');
+		expect(book.linked).toEqual([]);
+	});
+});

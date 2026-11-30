@@ -25,14 +25,22 @@ async function cachePath(url: string) {
 	return join(cacheDir, key);
 }
 
+export type FetchOptions = {
+	/** Refetch when the cached copy is older than this; by default a cached copy never expires. */
+	maxAgeSeconds?: number;
+};
+
 /**
  * Fetches a URL through an on-disk cache, a small concurrency limit and retries,
  * so rebuilding a book doesn't hammer the source sites.
  * Throws on a non-2xx response after retries.
  */
-export async function fetchBytes(url: string): Promise<Uint8Array> {
+export async function fetchBytes(url: string, options: FetchOptions = {}): Promise<Uint8Array> {
 	const file = Bun.file(await cachePath(url));
-	if (await file.exists()) return file.bytes();
+	const fresh =
+		options.maxAgeSeconds === undefined ||
+		Date.now() - file.lastModified < options.maxAgeSeconds * 1000;
+	if ((await file.exists()) && fresh) return file.bytes();
 
 	const bytes = await withSlot(async () => {
 		for (let attempt = 0; ; attempt++) {
@@ -47,10 +55,10 @@ export async function fetchBytes(url: string): Promise<Uint8Array> {
 	return bytes;
 }
 
-export async function fetchText(url: string) {
-	return new TextDecoder().decode(await fetchBytes(url));
+export async function fetchText(url: string, options?: FetchOptions) {
+	return new TextDecoder().decode(await fetchBytes(url, options));
 }
 
-export async function fetchJson<T>(url: string): Promise<T> {
-	return JSON.parse(await fetchText(url)) as T;
+export async function fetchJson<T>(url: string, options?: FetchOptions): Promise<T> {
+	return JSON.parse(await fetchText(url, options)) as T;
 }

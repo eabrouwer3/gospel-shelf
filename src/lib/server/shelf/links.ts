@@ -1,5 +1,5 @@
 import type { Chapter, LinkedArticle, LinkSource, Popup } from './model';
-import { linkedArticleFile, notesFile } from './model';
+import { chapterFile, linkedArticleFile, notesFile } from './model';
 import { loadFragment, serialize } from './xhtml';
 
 const trackingParams = ['fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign', 'clang'];
@@ -48,6 +48,7 @@ export type LinkedBook = { chapters: Chapter[]; linked: LinkedArticle[] };
  * fail to fetch are left as plain text rather than failing the build. Short scripture
  * passages linked from a chapter also become pop-up footnotes on that chapter's
  * sources page, so the verse shows in place on readers that support EPUB footnotes.
+ * Links to a page that is itself a chapter of the book point at that chapter.
  */
 export async function materializeLinks(
 	chapters: Chapter[],
@@ -60,6 +61,12 @@ export async function materializeLinks(
 		return source ? { source, key: source.key(url) } : null;
 	};
 
+	const chapterFileByKey = new Map<string, string>();
+	chapters.forEach((chapter, index) => {
+		const match = keyOf(normalizeUrl(chapter.sourceUrl));
+		if (match) chapterFileByKey.set(match.key, chapterFile(index));
+	});
+
 	for (const chapter of chapters) {
 		const $ = loadFragment(chapter.html);
 		const hrefs = [
@@ -71,7 +78,8 @@ export async function materializeLinks(
 		for (const href of hrefs) {
 			const url = normalizeUrl(href, chapter.sourceUrl);
 			const match = keyOf(url);
-			if (url && match && !firstUrlByKey.has(match.key)) firstUrlByKey.set(match.key, url);
+			if (url && match && !chapterFileByKey.has(match.key) && !firstUrlByKey.has(match.key))
+				firstUrlByKey.set(match.key, url);
 		}
 	}
 
@@ -113,7 +121,7 @@ export async function materializeLinks(
 			const href = link.attr('href') ?? '';
 			if (href.startsWith('#')) return;
 			const match = keyOf(normalizeUrl(href, base));
-			const target = match && fileByKey.get(match.key);
+			const target = match && (chapterFileByKey.get(match.key) ?? fileByKey.get(match.key));
 			if (chapter && match && popupKeys.has(match.key)) {
 				let popup = chapter.popups.get(match.key);
 				if (!popup) {

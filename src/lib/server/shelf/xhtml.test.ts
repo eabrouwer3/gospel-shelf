@@ -45,6 +45,14 @@ describe('sanitize', () => {
 		);
 	});
 
+	it('moves a figure caption after the rest of the figure', () => {
+		expect(
+			sanitize(
+				'<figure><img src="a.jpg"/><figcaption>Caption</figcaption><img src="b.jpg"/></figure>'
+			)
+		).toBe('<figure><img src="a.jpg"/><img src="b.jpg"/><figcaption>Caption</figcaption></figure>');
+	});
+
 	it('flattens definition lists that MediaWiki uses only for indentation', () => {
 		expect(sanitize('<dl><dd>Indented</dd></dl>')).toBe('<div><div>Indented</div></div>');
 	});
