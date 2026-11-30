@@ -74,6 +74,17 @@ SvelteKit 3 on Bun, deployed to Railway with Postgres (Drizzle) and magic-link s
 depend on SvelteKit and is shared by the CLI, the web app and the scheduled worker. Email goes
 through Resend.
 
+## Deployment
+
+Runs at https://shelf.ebrouwer.dev on Railway (project `gospel-shelf`), deployed on every push to `main`:
+
+- **`web` service:** Railpack builds with `bun run build`, the pre-deploy step runs `bun scripts/migrate.ts`, and the start command is `bun build/index.js`. A volume at `/data` holds the page cache (`SHELF_CACHE_DIR=/data/http`) and downloads (`SHELF_BOOKS_DIR=/data/books`).
+- **`Postgres` service:** Railway's template; `DATABASE_URL` is a reference variable.
+- **Email:** Resend, sending as `shelf@ebrouwer.dev` (the domain was already verified).
+- **DNS:** Porkbun has a `shelf` CNAME to Railway plus a `_railway-verify.shelf` TXT record.
+
+Environment variables are listed in `.env.example`. `ORIGIN` and `BETTER_AUTH_URL` are the public URL.
+
 ## License
 
 The code is MIT licensed. Content delivered through Gospel Shelf belongs to its publishers and is
