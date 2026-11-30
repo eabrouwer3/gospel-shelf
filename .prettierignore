@@ -11,3 +11,4 @@ bun.lockb
 # Gospel Shelf
 /.cache/
 /build/
+/drizzle/meta/

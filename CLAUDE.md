@@ -6,6 +6,7 @@ product and docs/permissions.md for content licensing.
 ## Commands
 
 - `bun install`: install dependencies (Bun only; no npm, pnpm or deno)
+- `bun dev`: portal at localhost:5173 (needs `.env` and the local Postgres from README)
 - `bun test`: unit tests (`*.test.ts` next to the code, using `bun:test`)
 - `bun run check`: svelte-check / TypeScript
 - `bun run lint` / `bun run format`: prettier and eslint
@@ -23,7 +24,11 @@ product and docs/permissions.md for content licensing.
   - `epub.ts`: EPUB3 writer. Spine order: title, chapters, sources, linked-article index, linked articles
   - `collections.ts`: named recipes users pick, each with `params` and a `permission`. `build` returns the finished EPUB; Interpreter volumes are passed through unchanged
   - `http.ts`: all outbound fetches go through this (disk cache, concurrency limit, retries)
-- `src/routes/`: SvelteKit portal (phase 3)
+- `src/lib/server/db/`: Drizzle schema (better-auth tables, `device`, `delivery`) and the postgres.js client. Migrations live in `drizzle/`: `bun run db:generate`, then `bun run db:migrate`
+- `src/lib/server/auth.ts`: better-auth with magic-link sign-in sent through Resend
+- `src/lib/server/deliveries.ts`: permission gate (`canUseCollection` + `SHELF_ALLOWLIST`) and the in-process build queue that emails books or keeps them for download
+- `src/routes/`: the portal: `/` sign-in, `/devices`, `/catalog`, `/deliveries/[id]/download`
+- SvelteKit 3 conventions: import app code as `#lib/....ts` (with the extension), `Handle` from `@sveltejs/kit/hooks`, links through `resolve()` from `$app/paths`
 
 ## Rules
 

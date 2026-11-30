@@ -36,10 +36,20 @@ See [docs/permissions.md](docs/permissions.md) for each publisher's terms and th
 
 ## Development
 
-Requires [Bun](https://bun.sh) 1.4+.
+Requires [Bun](https://bun.sh) 1.4+ and Docker (for a local Postgres).
 
 ```sh
 bun install
+cp .env.example .env    # fill in RESEND_API_KEY and BETTER_AUTH_SECRET
+docker run -d --name gospel-shelf-postgres -p 127.0.0.1:54329:5432 \
+  -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=gospel_shelf postgres:18-alpine
+bun run db:migrate
+bun dev                 # http://localhost:5173
+```
+
+Building books from the command line:
+
+```sh
 bun shelf list                              # available collections
 bun shelf build fair-ces-rebuttal           # writes build/books/fair-ces-rebuttal.epub
 bun shelf build book-of-mormon-topic --topic "Faith in Jesus Christ"
@@ -50,7 +60,7 @@ bun shelf send fair-ces-rebuttal --to you@kindle.com   # needs RESEND_API_KEY an
 bun test
 bun run check                               # svelte-check
 bun run lint
-bun dev                                     # web portal (in progress)
+bun run db:generate                         # after changing src/lib/server/db/schema.ts
 ```
 
 Fetched pages are cached in `.cache/http`, so rebuilding is fast and doesn't hit the source sites
@@ -60,7 +70,7 @@ To read a personal build without email, upload the EPUB at https://www.amazon.co
 
 ## Stack
 
-SvelteKit 3 on Bun, deployed to Railway. The book pipeline (`src/lib/server/shelf/`) doesn't
+SvelteKit 3 on Bun, deployed to Railway with Postgres (Drizzle) and magic-link sign-in (better-auth). The book pipeline (`src/lib/server/shelf/`) doesn't
 depend on SvelteKit and is shared by the CLI, the web app and the scheduled worker. Email goes
 through Resend.
 
