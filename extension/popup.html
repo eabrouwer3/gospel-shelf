@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="popup.css" />
+		<script src="popup.js" defer></script>
+	</head>
+	<body>
+		<header>
+			<strong>Shelf</strong>
+			<button id="toggle-settings" class="link" type="button">Settings</button>
+		</header>
+
+		<form id="settings" hidden>
+			<label>Server <input id="server" type="url" required /></label>
+			<label>Token <input id="token" type="password" required placeholder="shelf_…" /></label>
+			<div class="row">
+				<button type="submit">Save</button>
+				<button id="create-token" class="link" type="button">Create a token</button>
+			</div>
+		</form>
+
+		<main id="main" hidden>
+			<p id="page-title" class="page-title"></p>
+			<fieldset id="options"></fieldset>
+			<label
+				>Deliver to
+				<select id="device"></select
+			></label>
+			<div class="row">
+				<button id="send" type="button">Send</button>
+				<button id="add-to-bundle" class="secondary" type="button">Add to bundle</button>
+			</div>
+
+			<section id="bundle" hidden>
+				<h2>Bundle</h2>
+				<ol id="bundle-list"></ol>
+				<input id="bundle-title" placeholder="Book title (optional)" />
+				<div class="row">
+					<button id="send-bundle" type="button">Send bundle as one book</button>
+					<button id="clear-bundle" class="link" type="button">Clear</button>
+				</div>
+			</section>
+
+			<section id="recent" hidden>
+				<h2>Recent</h2>
+				<ul id="recent-list"></ul>
+			</section>
+		</main>
+
+		<p id="message" role="status"></p>
+	</body>
+</html>

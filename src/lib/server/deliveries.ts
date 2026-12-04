@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { join } from 'node:path';
 import { db } from './db';
 import { delivery, device } from './db/schema';
@@ -17,6 +17,23 @@ const allowlist = new Set(
 /** Collections still waiting on the publisher's permission are only offered to allowlisted users. */
 export function canUseCollection(collection: Collection, email: string) {
 	return collection.permission === 'open' || allowlist.has(email.toLowerCase());
+}
+
+export async function userOwnsDevice(userId: string, deviceId: number) {
+	const [owned] = await db
+		.select({ id: device.id })
+		.from(device)
+		.where(and(eq(device.id, deviceId), eq(device.userId, userId)));
+	return Boolean(owned);
+}
+
+export function recentDeliveries(userId: string, limit: number) {
+	return db
+		.select()
+		.from(delivery)
+		.where(eq(delivery.userId, userId))
+		.orderBy(desc(delivery.createdAt))
+		.limit(limit);
 }
 
 export function deliveryFile(id: number) {

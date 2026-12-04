@@ -1,4 +1,5 @@
 import { boolean, integer, jsonb, pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core';
+import type { DeliveryStatus } from '../../api';
 
 export const user = pgTable('user', {
 	id: text('id').primaryKey(),
@@ -62,8 +63,6 @@ export const device = pgTable('device', {
 	createdAt: timestamp('created_at').notNull().defaultNow()
 });
 
-export type DeliveryStatus = 'queued' | 'building' | 'sent' | 'ready' | 'failed';
-
 /** One requested book: emailed to `deviceId`, or kept for download when `deviceId` is null. */
 export const delivery = pgTable('delivery', {
 	id: serial('id').primaryKey(),
@@ -79,4 +78,16 @@ export const delivery = pgTable('delivery', {
 	error: text('error'),
 	createdAt: timestamp('created_at').notNull().defaultNow(),
 	finishedAt: timestamp('finished_at')
+});
+
+/** A personal access token for the browser extension; only its SHA-256 hash is stored. */
+export const apiToken = pgTable('api_token', {
+	id: serial('id').primaryKey(),
+	userId: text('user_id')
+		.notNull()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	name: text('name').notNull(),
+	tokenHash: text('token_hash').notNull().unique(),
+	createdAt: timestamp('created_at').notNull().defaultNow(),
+	lastUsedAt: timestamp('last_used_at')
 });

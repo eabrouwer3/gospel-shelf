@@ -1,17 +1,20 @@
+import type { PageOption } from '../../api';
 import { buildEpub } from './epub';
 import { fetchBytes, fetchText } from './http';
-import { materializeLinks } from './links';
+import { materializeLinks, normalizeUrl } from './links';
 import type { Book } from './model';
+import { pageChapter, parseCapturedPages } from './pages';
 import {
 	churchLinks,
 	fetchChurchBook,
 	latestIssueUri,
 	magazines,
+	parseStudyUrl,
 	scriptureLinks,
 	type Magazine
 } from './sources/church';
 import { cleanSeriesPost, fairLinks, fetchBlogPost, fetchSeriesIndex } from './sources/fair';
-import { interpreterLinks } from './sources/interpreter';
+import { fetchInterpreterArticle, interpreterLinks } from './sources/interpreter';
 
 /** `open` collections may be shown to anyone; the rest only to allowlisted users until the publisher grants permission. */
 export type Permission = 'open' | 'pending' | 'private';
@@ -20,15 +23,19 @@ export type CollectionParam = { name: string; description: string; required: boo
 
 export type BuiltBook = { title: string; fileName: string; epub: Uint8Array; summary: string };
 
+/** What a collection can build from the page the extension is on. */
+export type PageMatch = { label: string; params: Record<string, string> };
+
 export type Collection = {
 	id: string;
 	title: string;
 	permission: Permission;
 	params: CollectionParam[];
 	build(params: Record<string, string | undefined>): Promise<BuiltBook>;
+	/** Offers this collection for a page; `url` is already normalized (https, canonical host). */
+	match?(url: URL): PageMatch | null;
 };
 
-const linkSources = [fairLinks, churchLinks, interpreterLinks];
 const churchPublisher = 'The Church of Jesus Christ of Latter-day Saints (churchofjesuschrist.org)';
 
 function slugify(text: string) {
@@ -67,6 +74,19 @@ async function churchCollectionBook(uri: string, overrides: Partial<Book> = {}) 
 	});
 }
 
+function issueName(year: string, month: string) {
+	return new Date(Number(year), Number(month) - 1).toLocaleString('en-US', {
+		month: 'long',
+		year: 'numeric'
+	});
+}
+
+/** The Gospel Library path segments of a churchofjesuschrist.org study page, e.g. `['liahona', '2026', '11', 'article']`. */
+function studySegments(url: URL) {
+	if (url.hostname !== 'www.churchofjesuschrist.org') return null;
+	return parseStudyUrl(url)?.uri.split('/').filter(Boolean) ?? null;
+}
+
 const magazineCollections: Collection[] = (Object.keys(magazines) as Magazine[]).map(
 	(magazine) => ({
 		id: magazine,
@@ -78,16 +98,99 @@ const magazineCollections: Collection[] = (Object.keys(magazines) as Magazine[])
 		async build(params) {
 			const uri = params.issue ? `/${magazine}/${params.issue}` : await latestIssueUri(magazine);
 			const [, year, month] = uri.split('/').slice(1);
-			const issueName = new Date(Number(year), Number(month) - 1).toLocaleString('en-US', {
-				month: 'long',
-				year: 'numeric'
+			return churchCollectionBook(uri, {
+				title: `${magazines[magazine]}, ${issueName(year, month)}`
 			});
-			return churchCollectionBook(uri, { title: `${magazines[magazine]}, ${issueName}` });
+		},
+		match(url) {
+			const [name, year, month] = studySegments(url) ?? [];
+			if (name !== magazine || !/^\d{4}$/.test(year ?? '') || !/^\d{2}$/.test(month ?? ''))
+				return null;
+			return {
+				label: `Whole issue: ${magazines[magazine]}, ${issueName(year, month)}`,
+				params: { issue: `${year}/${month}` }
+			};
 		}
 	})
 );
 
+/**
+ * The publication a Gospel Library page belongs to: `/scriptures/bofm`, `/manual/<name>`,
+ * or a dated one such as `/general-conference/2025/10`. Null for landing pages.
+ */
+function publicationUri(segments: string[]) {
+	const length = /^\d{4}$/.test(segments[1] ?? '') ? 3 : 2;
+	return segments.length >= length ? `/${segments.slice(0, length).join('/')}` : null;
+}
+
+const linkSources = [fairLinks, churchLinks, interpreterLinks];
+
+function hostName(url: string) {
+	return new URL(url).hostname.replace(/^www\./, '');
+}
+
+/** Builds one book from web pages: each page is a chapter, read by its site's adapter or from the extension's capture. */
+async function pagesBook(params: Record<string, string | undefined>) {
+	const pages = params.pages
+		? parseCapturedPages(params.pages)
+		: [{ url: requireParam(params, 'url') }];
+	const chapters = await Promise.all(pages.map((page) => pageChapter(page, linkSources)));
+	const first = pages[0];
+	const title =
+		params.title ||
+		(chapters.length === 1
+			? chapters[0].title
+			: `${chapters[0].title} and ${chapters.length - 1} more`);
+	const sites = [...new Set(pages.map((page) => page.siteName || hostName(page.url)))];
+	const date = new Date().toISOString().slice(0, 10);
+	return packBook({
+		id: `${slugify(title).slice(0, 60)}-${date}`,
+		title,
+		author: (chapters.length === 1 && first.byline?.replace(/^by\s+/i, '')) || sites.join(', '),
+		publisher: sites.join(', '),
+		description: `Saved from ${pages.map((page) => page.url).join(', ')} on ${date} for personal reading.`,
+		...(await materializeLinks(chapters, linkSources))
+	});
+}
+
 export const collections: Collection[] = [
+	{
+		id: 'interpreter-article',
+		title: 'Interpreter article',
+		permission: 'open',
+		params: [{ name: 'url', description: 'Interpreter article URL', required: true }],
+		async build(params) {
+			const { slug, title, epub } = await fetchInterpreterArticle(
+				new URL(requireParam(params, 'url'))
+			);
+			return {
+				title,
+				fileName: `interpreter-${slug}.epub`,
+				epub,
+				summary: 'official Interpreter Foundation EPUB, unchanged (CC BY-NC-ND 4.0)'
+			};
+		},
+		match: (url) =>
+			interpreterLinks.handles(url)
+				? { label: 'This article (publisher’s EPUB)', params: { url: url.href } }
+				: null
+	},
+	{
+		id: 'pages',
+		title: 'Web pages',
+		permission: 'private',
+		params: [
+			{
+				name: 'url',
+				description:
+					'URL of an article on a site with a recipe (FAIR, churchofjesuschrist.org, Interpreter); other sites need the browser extension',
+				required: false
+			},
+			{ name: 'title', description: 'Book title; defaults to the first page', required: false }
+		],
+		build: pagesBook,
+		match: () => ({ label: 'This page', params: {} })
+	},
 	{
 		id: 'fair-ces-rebuttal',
 		title: 'The CES Letter Rebuttal',
@@ -117,7 +220,12 @@ export const collections: Collection[] = [
 					'A 69-part response to the CES Letter, originally published on the FAIR blog, 2021–2022.',
 				...(await materializeLinks(chapters, linkSources))
 			});
-		}
+		},
+		match: (url) =>
+			url.hostname === 'www.fairlatterdaysaints.org' &&
+			url.pathname === '/answers/Sarah_Allen_CES_Response_Posts'
+				? { label: 'Whole series: The CES Letter Rebuttal (69 parts)', params: {} }
+				: null
 	},
 	{
 		id: 'gospel-library',
@@ -131,7 +239,15 @@ export const collections: Collection[] = [
 				required: true
 			}
 		],
-		build: (params) => churchCollectionBook(requireParam(params, 'uri'))
+		build: (params) => churchCollectionBook(requireParam(params, 'uri')),
+		match(url) {
+			const segments = studySegments(url);
+			const uri = segments && publicationUri(segments);
+			if (!uri || segments[0] in magazines) return null;
+			const kind =
+				segments[0] === 'scriptures' ? 'volume' : uri.split('/').length > 3 ? 'issue' : 'book';
+			return { label: `Whole ${kind} (Gospel Library ${uri})`, params: { uri } };
+		}
 	},
 	{
 		id: 'book-of-mormon-topic',
@@ -167,6 +283,12 @@ export const collections: Collection[] = [
 				),
 				summary: 'official Interpreter Foundation EPUB, unchanged (CC BY-NC-ND 4.0)'
 			};
+		},
+		match(url) {
+			const volume = url.pathname.match(/^\/journal\/volume\/volume-(\d+)-\d{4}\/?$/)?.[1];
+			return url.hostname === 'interpreterfoundation.org' && volume
+				? { label: `Whole volume ${volume} (publisher’s EPUB)`, params: { volume } }
+				: null;
 		}
 	}
 ];
@@ -194,4 +316,23 @@ async function latestInterpreterVolume() {
 
 export function findCollection(id: string) {
 	return collections.find((collection) => collection.id === id);
+}
+
+/** Everything the given collections can build from a page, in catalog order. */
+export function optionsForUrl(href: string, available: Collection[] = collections): PageOption[] {
+	const url = normalizeUrl(href);
+	if (!url) return [];
+	return available.flatMap((collection) => {
+		const match = collection.match?.(url);
+		return match
+			? [
+					{
+						collectionId: collection.id,
+						label: match.label,
+						params: match.params,
+						wantsCapture: collection.id === 'pages'
+					}
+				]
+			: [];
+	});
 }
