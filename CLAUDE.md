@@ -23,18 +23,22 @@ README.md for the product and docs/permissions.md for content licensing.
   - `sources/`: one adapter per site. `fair.ts` (WordPress REST + MediaWiki API),
     `church.ts` (the unofficial study content and table-of-contents APIs used by churchofjesuschrist.org: linked passages, whole books, magazine issues),
     `interpreter.ts` (the publisher's own per-article EPUBs)
-  - `links.ts`: pulls linked pages into the appendix, one level deep; other links become plain text
+  - `links.ts`: pulls linked pages into the appendix, one level deep; other links become plain text. `normalizeUrl` (https, canonical host) is for matching adapters and keys; fetch with `absoluteUrl`, which keeps the URL as written
   - `epub.ts`: EPUB3 writer. Spine order: title, chapters, sources, linked-article index, linked articles
   - `collections.ts`: the recipes, each with `params`, a `permission`, `build` (returns the finished EPUB; Interpreter EPUBs are passed through unchanged) and `match(url)`, which decides what the extension offers on a page (`optionsForUrl`)
-  - `pages.ts`: the `pages` recipe's chapters: a site adapter (`LinkSource`) when one handles the URL, else the article the extension captured
+  - `pages.ts`: the `pages` recipe's chapters: a site adapter (`LinkSource`) when one handles the URL, else the article the extension captured, else the article read from the fetched page (`extract.ts`: Readability on linkedom)
+  - `series.ts`: detects numbered series ("Name, Part N") from a page's links; `optionsForPage` offers them only when no recipe other than "This page" matched
+  - `feeds.ts`: RSS/Atom parsing and feed discovery from `<link rel="alternate">`
   - `http.ts`: all outbound fetches go through this (disk cache, concurrency limit, retries)
-- `src/lib/server/db/`: Drizzle schema (better-auth tables, `device`, `delivery`) and the postgres.js client. Migrations live in `drizzle/`: `bun run db:generate`, then `bun run db:migrate`
+- `src/lib/server/db/`: Drizzle schema (better-auth tables, `device`, `delivery`, `api_token`, `subscription`) and the postgres.js client. Migrations live in `drizzle/`: `bun run db:generate`, then `bun run db:migrate`
 - `src/lib/server/auth.ts`: better-auth with magic-link sign-in sent through Resend
 - `src/lib/server/tokens.ts`: personal API tokens for the extension (hashed in `api_token`); `hooks.server.ts` accepts them as `Authorization: Bearer` and adds CORS on `/api/` and `/deliveries/`
 - `src/lib/api.ts`: request and response types shared by `src/routes/api/` and the extension
-- `src/lib/server/deliveries.ts`: permission gate (`canUseCollection` + `SHELF_ALLOWLIST`) and the in-process build queue that emails books or keeps them for download
-- `src/routes/`: the portal: `/` sign-in, `/devices`, `/catalog`, `/extension` (tokens), `/deliveries/[id]/download`; and the extension's API: `/api/me`, `/api/options?url=`, `/api/deliveries`
-- `extension/`: Manifest V3 extension for Firefox/Zen and Chromium from one source, plain TypeScript and DOM (no framework, no background script). `capture.ts` runs Readability in the tab; `popup.ts` is the UI. Use the promise-based `chrome.*` API, which both browsers support
+- `src/lib/server/deliveries.ts`: permission gate (`canUseCollection` + `SHELF_ALLOWLIST`), `queueDelivery` (validation shared by the API and Claude) and the in-process build queue that emails books or keeps them for download
+- `src/lib/server/subscriptions.ts`: feed subscriptions (`subscription` table); checked hourly in-process, each due once a day, new items queued as one `pages` book
+- `src/lib/server/mcp.ts`: the Claude connector (MCP tools), served statelessly at `/mcp` (Bearer token) or `/mcp/<token>` (claude.ai custom connectors can't send headers)
+- `src/routes/`: the portal: `/` sign-in, `/devices`, `/catalog`, `/subscriptions` (feeds), `/extension` (tokens and the connector URL), `/deliveries/[id]/download`; the extension's API: `/api/me`, `/api/options` (POST the tab's title, links and feeds), `/api/deliveries`, `/api/subscriptions`; and `/mcp`
+- `extension/`: Manifest V3 extension for Firefox/Zen and Chromium from one source, plain TypeScript and DOM (no framework, no background script). `capture.ts` runs in the tab: `shelfCapture` (Readability) and `shelfInspect` (title, links, feeds); `popup.ts` is the UI. Use the promise-based `chrome.*` API, which both browsers support
 - SvelteKit 3 conventions: import app code as `#lib/....ts` (with the extension), `Handle` from `@sveltejs/kit/hooks`, links through `resolve()` from `$app/paths`
 
 ## Rules

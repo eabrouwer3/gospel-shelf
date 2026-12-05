@@ -1,4 +1,4 @@
-import type { PageOption } from '../../api';
+import type { PageInfo, PageOption } from '../../api';
 import { buildEpub } from './epub';
 import { fetchBytes, fetchText } from './http';
 import { materializeLinks, normalizeUrl } from './links';
@@ -15,6 +15,8 @@ import {
 } from './sources/church';
 import { cleanSeriesPost, fairLinks, fetchBlogPost, fetchSeriesIndex } from './sources/fair';
 import { fetchInterpreterArticle, interpreterLinks } from './sources/interpreter';
+import { detectSeries, pageLinks } from './series';
+import { loadFragment } from './xhtml';
 
 /** `open` collections may be shown to anyone; the rest only to allowlisted users until the publisher grants permission. */
 export type Permission = 'open' | 'pending' | 'private';
@@ -182,8 +184,7 @@ export const collections: Collection[] = [
 		params: [
 			{
 				name: 'url',
-				description:
-					'URL of an article on a site with a recipe (FAIR, churchofjesuschrist.org, Interpreter); other sites need the browser extension',
+				description: 'URL of any article; pages behind a login need the browser extension',
 				required: false
 			},
 			{ name: 'title', description: 'Book title; defaults to the first page', required: false }
@@ -335,4 +336,34 @@ export function optionsForUrl(href: string, available: Collection[] = collection
 				]
 			: [];
 	});
+}
+
+/**
+ * `optionsForUrl` plus a detected series. Recipes beat the heuristic: a series is only
+ * offered when no recipe other than "This page" knows the site.
+ */
+export function optionsForPage(page: PageInfo, available: Collection[] = collections) {
+	const options = optionsForUrl(page.url, available);
+	if (options.length !== 1 || options[0].collectionId !== 'pages' || !page.links) return options;
+	const series = detectSeries(page.url, page.title ?? '', page.links);
+	if (!series) return options;
+	const seriesOption: PageOption = {
+		collectionId: 'pages',
+		label: `Whole series: ${series.title || 'this series'} (${series.parts.length} parts)`,
+		params: {
+			pages: JSON.stringify(series.parts),
+			...(series.title ? { title: series.title } : {})
+		},
+		wantsCapture: false
+	};
+	return [...options, seriesOption];
+}
+
+/** Options for a bare link (one shared with Claude): fetches the page for its title and links, so series show up too. */
+export async function optionsForLink(url: string, available: Collection[] = collections) {
+	const options = optionsForUrl(url, available);
+	if (options.length !== 1) return options;
+	const html = await fetchText(url, { maxAgeSeconds: 60 * 60 }).catch(() => '');
+	const title = loadFragment(html)('title').first().text().trim();
+	return optionsForPage({ url, title, links: pageLinks(html, url) }, available);
 }

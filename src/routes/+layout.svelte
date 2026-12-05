@@ -19,6 +19,7 @@
 			{#if data.user}
 				<a href={resolve('/catalog')} class="text-stone-600 hover:text-stone-900">Catalog</a>
 				<a href={resolve('/devices')} class="text-stone-600 hover:text-stone-900">Devices</a>
+				<a href={resolve('/subscriptions')} class="text-stone-600 hover:text-stone-900">Feeds</a>
 				<a href={resolve('/extension')} class="text-stone-600 hover:text-stone-900">Extension</a>
 				<form method="POST" action="/sign-out" class="ml-auto">
 					<button class="text-sm text-stone-500 hover:text-stone-900">Sign out</button>

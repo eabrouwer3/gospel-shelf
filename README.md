@@ -5,12 +5,18 @@ Send what you're reading on the web to your e-reader, as a clean EPUB built for 
 > The repository is still called `gospel-shelf`; it started as a portal for a fixed list of
 > Latter-day Saint books and is growing into a general send-to-e-reader tool.
 
-Shelf is a browser extension (Firefox, Zen, and Chromium browsers) plus a small server:
+Shelf is a browser extension (Firefox, Zen, and Chromium browsers), a Claude connector, and a small
+server:
 
 - **Any article:** on any page, the extension reads the article the way you see it (Readability,
   so logged-in and script-rendered pages work) and sends it to your Kindle, PocketBook or other
   e-reader, or keeps it for download.
+- **Claude:** share a link in a Claude chat and ask Claude to send it to your Kindle (see below).
 - **Bundles:** add several pages to a bundle and send them as one book, a chapter each.
+- **Series:** when a page links to its siblings as "Name, Part 1", "Part 2"… (or "1 of 5", "#3"),
+  Shelf offers the whole series as one book, in order.
+- **Feeds:** subscribe to a blog's RSS or Atom feed (the extension spots it on the page); new posts
+  arrive once a day as one book.
 - **Recipes:** for sites Shelf knows, it offers more than the page: the whole magazine issue,
   Gospel Library book or conference session, FAIR series, or Interpreter volume, read from the
   publisher's own API or EPUB. New recipes are added as they come up (see below).
@@ -23,7 +29,32 @@ Shelf is a browser extension (Firefox, Zen, and Chromium browsers) plus a small 
 - **Scripture pop-ups:** short scripture references open as pop-up footnotes (EPUB 3
   `noteref`), so you read the verse without leaving the page.
 
-The web portal (sign-in, devices, catalog, extension tokens) is still there, and so is the CLI.
+The web portal (sign-in, devices, catalog, feeds, tokens) is still there, and so is the CLI.
+
+## Claude connector
+
+The server is also a remote MCP server at `/mcp`, with tools to see what a link can become
+(`page_options`), send it (`send_to_ereader`, `send_bundle`), check deliveries, and manage feed
+subscriptions. To connect it:
+
+1. In the portal, open **Extension** and create a token. The page shows a connector URL,
+   `https://shelf.ebrouwer.dev/mcp/<token>`.
+2. **Claude apps:** Settings → Connectors → Add custom connector, and paste that URL. It then works
+   on web, desktop and mobile.
+   **Claude Code:** `claude mcp add --transport http shelf https://shelf.ebrouwer.dev/mcp --header "Authorization: Bearer <token>"`.
+3. Share a link and say "send this to my Kindle". Ask for "the whole series" or "the whole issue"
+   when you want more than the page.
+
+The token in the URL is the password: revoke it on the Extension page if it leaks.
+
+## Removing books from a Kindle
+
+Amazon has no API for this (and Shelf only uses email), so removal happens on Amazon's side:
+
+- **On the Kindle:** long-press the book in the library → **Remove download** frees space but keeps
+  it in your cloud library; **Delete permanently** (personal documents only) removes it everywhere.
+- **On the web:** [Manage Your Content and Devices → Docs](https://www.amazon.com/hz/mycd/digital-console/contentlist/pdocs/dateDsc)
+  lets you select many documents and delete them at once. The extension links there.
 
 ## Recipes
 

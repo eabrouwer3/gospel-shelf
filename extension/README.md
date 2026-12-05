@@ -7,15 +7,17 @@ browsers. Manifest V3, no background script.
 
 ## How it works
 
-1. Click the toolbar button (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>). The popup asks
-   the server `GET /api/options?url=…` what it can build from this page.
+1. Click the toolbar button (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>). The popup reads
+   the tab's title, links and advertised feeds, and asks the server (`POST /api/options`) what it can
+   build: this page, a recipe's issue or book, or a numbered series it spotted in the links.
 2. **Send** builds the chosen option. For "This page", the popup first runs
    [Readability](https://github.com/mozilla/readability) in the tab (`capture.ts`) and sends the
    article as you see it, so pages behind a login or rendered by scripts work too. Sites with a recipe
    are read from the publisher's API instead, which gives cleaner chapters.
 3. **Add to bundle** keeps captured pages in the extension's storage; **Send bundle** makes them one
    book, a chapter each.
-4. The server builds the book in its queue and emails it to the chosen device, or keeps it for
+4. **Subscribe** appears when the page advertises an RSS or Atom feed; new posts arrive daily.
+5. The server builds the book in its queue and emails it to the chosen device, or keeps it for
    **Download**. Recent deliveries show in the popup.
 
 Permissions: `activeTab` and `scripting` (read the tab only when you open the popup), `storage`

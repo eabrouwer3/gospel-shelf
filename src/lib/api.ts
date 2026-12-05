@@ -10,6 +10,14 @@ export type CapturedPage = {
 	html?: string;
 };
 
+export type PageLink = { url: string; text: string };
+
+/** What the extension knows about the open tab when it asks for options. */
+export type PageInfo = { url: string; title?: string; links?: PageLink[]; feeds?: Feed[] };
+
+/** An RSS or Atom feed a page advertises with `<link rel="alternate">`. */
+export type Feed = { url: string; title: string };
+
 /** Something the server can build from a page, e.g. "This page" or "Whole issue: Liahona, November 2026". */
 export type PageOption = {
 	collectionId: string;
@@ -37,3 +45,13 @@ export type DeliveryRequest = {
 	/** Null keeps the book for download. */
 	deviceId: number | null;
 };
+
+export type SubscriptionSummary = {
+	id: number;
+	title: string;
+	feedUrl: string;
+	/** Null when digests are kept for download. */
+	deviceName: string | null;
+};
+
+export type SubscriptionRequest = { url: string; deviceId: number | null };

@@ -12,3 +12,18 @@ globalThis.shelfCapture = () => {
 		html: article.content
 	};
 };
+
+/** Runs in the page: the title, links and advertised feeds, so the server can offer series and subscriptions. */
+globalThis.shelfInspect = () => ({
+	url: location.href,
+	title: document.title,
+	links: [...document.querySelectorAll<HTMLAnchorElement>('a[href]')]
+		.map((link) => ({ url: link.href, text: link.innerText.replace(/\s+/g, ' ').trim() }))
+		.filter((link) => link.text && /^https?:/.test(link.url))
+		.slice(0, 2000),
+	feeds: [
+		...document.querySelectorAll<HTMLLinkElement>(
+			'link[rel~="alternate"][type="application/rss+xml"], link[rel~="alternate"][type="application/atom+xml"]'
+		)
+	].map((link) => ({ url: link.href, title: link.title || document.title }))
+});

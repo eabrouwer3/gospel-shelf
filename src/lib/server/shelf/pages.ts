@@ -1,4 +1,6 @@
 import type { CapturedPage } from '../../api';
+import { extractArticle } from './extract';
+import { fetchText } from './http';
 import { normalizeUrl } from './links';
 import type { Chapter, LinkSource } from './model';
 import { escapeXml, loadFragment, sanitize, serialize } from './xhtml';
@@ -24,6 +26,10 @@ export function parseCapturedPages(json: string): CapturedPage[] {
 	});
 }
 
+function withoutEmpty(page: CapturedPage) {
+	return Object.fromEntries(Object.entries(page).filter(([, value]) => value)) as CapturedPage;
+}
+
 /** Drops a trailing " | Site Name" or " - Site Name" that page titles often carry. */
 function withoutSiteName(title: string, siteName?: string) {
 	if (!siteName) return title;
@@ -44,7 +50,8 @@ function withoutRepeatedTitle(html: string, title: string) {
 /**
  * Turns one page into a chapter. A site adapter that handles the URL always wins, since
  * it reads the publisher's API and cleans the page properly (and keeps NoDerivatives text
- * unchanged); otherwise the article the extension captured is used.
+ * unchanged); otherwise the article the extension captured, or else the article read
+ * from the fetched page.
  */
 export async function pageChapter(page: CapturedPage, sources: LinkSource[]): Promise<Chapter> {
 	const url = normalizeUrl(page.url);
@@ -54,12 +61,13 @@ export async function pageChapter(page: CapturedPage, sources: LinkSource[]): Pr
 		const article = await source.fetch(url);
 		return { title: article.title, html: article.html, sourceUrl: page.url, notes: [] };
 	}
-	if (!page.html)
-		throw new Error(
-			`No recipe reads ${url.hostname} yet; send the page from the browser extension instead`
-		);
+	if (!page.html) {
+		const extracted = extractArticle(await fetchText(page.url), page.url);
+		if (!extracted) throw new Error(`Couldn’t find an article on ${page.url}`);
+		page = { ...extracted, ...withoutEmpty(page) };
+	}
 	const title = withoutSiteName(page.title?.trim() || url.hostname, page.siteName);
-	const body = withoutRepeatedTitle(page.html, title);
+	const body = withoutRepeatedTitle(page.html ?? '', title);
 	const bylineShown = page.byline && loadFragment(body).text().includes(page.byline);
 	const byline = page.byline && !bylineShown ? `<p><em>${escapeXml(page.byline)}</em></p>` : '';
 	return {

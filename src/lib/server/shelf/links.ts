@@ -26,6 +26,17 @@ export function normalizeUrl(href: string, base?: string): URL | null {
 	}
 }
 
+/**
+ * A link made absolute as written (unlike `normalizeUrl`, which upgrades to https for
+ * matching), without its fragment; '' for non-web links. Use it for URLs to fetch.
+ */
+export function absoluteUrl(href: string, base: string) {
+	if (!normalizeUrl(href, base)) return '';
+	const url = new URL(href.trim(), base);
+	url.hash = '';
+	return url.href;
+}
+
 /** Scripture passages up to this many characters pop up in place instead of jumping to the appendix. */
 const popupMaxChars = 1500;
 

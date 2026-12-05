@@ -75,11 +75,4 @@ describe('pageChapter', () => {
 		expect(chapter.title).toBe('On Mornings');
 		expect(chapter.html).toBe('<p>By A. Writer</p><p>Body.</p>');
 	});
-
-	it('explains that unknown sites need the extension', async () => {
-		const error = await pageChapter({ url: 'https://example.org/post' }, [fair]).catch(
-			(error: Error) => error
-		);
-		expect((error as Error).message).toMatch(/extension/);
-	});
 });

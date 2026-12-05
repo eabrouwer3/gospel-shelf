@@ -2,8 +2,10 @@ import type {
 	CapturedPage,
 	DeliveryRequest,
 	DeliverySummary,
+	Feed,
 	Me,
-	PageOption
+	PageOption,
+	SubscriptionRequest
 } from '../src/lib/api';
 import { defaultServer, load, request, requestJson, save, type Settings } from './api';
 
@@ -48,24 +50,27 @@ function item(text: string, extra?: HTMLElement) {
 	return li;
 }
 
-/** Reads the open tab with Readability; null on pages scripts can't run in or that have no article. */
-async function capture(): Promise<CapturedPage | null> {
+/** Runs a capture.js function in the open tab; null on pages extensions can't script. */
+async function inTab<T>(func: () => T): Promise<T | null> {
 	if (!tab?.id) return null;
 	try {
 		const target = { tabId: tab.id };
 		await chrome.scripting.executeScript({ target, files: ['capture.js'] });
-		const [result] = await chrome.scripting.executeScript({
-			target,
-			func: () => globalThis.shelfCapture?.() ?? null
-		});
-		return (result?.result as CapturedPage | null) ?? null;
+		const [result] = await chrome.scripting.executeScript({ target, func });
+		return (result?.result as T | undefined) ?? null;
 	} catch {
 		return null;
 	}
 }
 
+/** Reads the open tab with Readability; just the link when it has no article. */
 async function capturedOrLink(): Promise<CapturedPage> {
-	return (await capture()) ?? { url: tab?.url ?? '', title: tab?.title };
+	return (
+		(await inTab(() => globalThis.shelfCapture?.() ?? null)) ?? {
+			url: tab?.url ?? '',
+			title: tab?.title
+		}
+	);
 }
 
 async function deliver(body: DeliveryRequest) {
@@ -103,6 +108,20 @@ function renderOptions() {
 	element<HTMLButtonElement>('send').disabled = !options.length;
 	element<HTMLButtonElement>('add-to-bundle').disabled = !options.some((o) => o.wantsCapture);
 	if (!options.length) say('Nothing to send from this page.');
+}
+
+function renderFeed(feed: Feed | undefined) {
+	element('feed').hidden = !feed;
+	if (!feed) return;
+	element('feed-title').textContent = feed.title;
+	busy(element('subscribe'), async () => {
+		const body: SubscriptionRequest = { url: feed.url, deviceId: selectedDevice() };
+		const added = await requestJson<{ title: string }>(settings!, '/api/subscriptions', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+		say(`Subscribed to ${added.title}. New posts arrive once a day.`);
+	});
 }
 
 function renderBundle() {
@@ -174,9 +193,16 @@ async function start() {
 	element('page-title').textContent = tab?.title ?? '';
 	renderBundle();
 
+	const page = (await inTab(() => globalThis.shelfInspect?.() ?? null)) ?? {
+		url: tab?.url ?? '',
+		title: tab?.title
+	};
 	const [me, pageOptions] = await Promise.all([
 		requestJson<Me>(settings, '/api/me'),
-		requestJson<PageOption[]>(settings, `/api/options?url=${encodeURIComponent(tab?.url ?? '')}`)
+		requestJson<PageOption[]>(settings, '/api/options', {
+			method: 'POST',
+			body: JSON.stringify(page)
+		})
 	]);
 	options = pageOptions;
 	deviceSelect.replaceChildren(
@@ -186,6 +212,7 @@ async function start() {
 	if (stored.deviceId && [...deviceSelect.options].some((o) => o.value === stored.deviceId))
 		deviceSelect.value = stored.deviceId;
 	renderOptions();
+	renderFeed(page.feeds?.[0]);
 	await refreshRecent();
 }
 
@@ -218,6 +245,10 @@ element('create-token').onclick = () => {
 deviceSelect.onchange = () => void save({ deviceId: deviceSelect.value });
 
 busy(element('send'), sendSelected);
+element('manage-kindle').onclick = () =>
+	void chrome.tabs.create({
+		url: 'https://www.amazon.com/hz/mycd/digital-console/contentlist/pdocs/dateDsc'
+	});
 busy(element('add-to-bundle'), async () => {
 	const page = await capturedOrLink();
 	bundle = [...bundle.filter((entry) => entry.url !== page.url), page];

@@ -1,4 +1,13 @@
-import { boolean, integer, jsonb, pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+	boolean,
+	integer,
+	jsonb,
+	pgTable,
+	serial,
+	text,
+	timestamp,
+	unique
+} from 'drizzle-orm/pg-core';
 import type { DeliveryStatus } from '../../api';
 
 export const user = pgTable('user', {
@@ -91,3 +100,23 @@ export const apiToken = pgTable('api_token', {
 	createdAt: timestamp('created_at').notNull().defaultNow(),
 	lastUsedAt: timestamp('last_used_at')
 });
+
+/** An RSS or Atom feed whose new items are delivered once a day as one book. */
+export const subscription = pgTable(
+	'subscription',
+	{
+		id: serial('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		/** Null keeps each digest for download. */
+		deviceId: integer('device_id').references(() => device.id, { onDelete: 'set null' }),
+		feedUrl: text('feed_url').notNull(),
+		title: text('title').notNull(),
+		/** Ids of items already delivered (or present when subscribing), newest last. */
+		seen: jsonb('seen').$type<string[]>().notNull().default([]),
+		checkedAt: timestamp('checked_at').notNull().defaultNow(),
+		createdAt: timestamp('created_at').notNull().defaultNow()
+	},
+	(table) => [unique().on(table.userId, table.feedUrl)]
+);

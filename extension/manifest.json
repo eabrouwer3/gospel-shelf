@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Shelf: send to e-reader",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Send the article, series, issue or book you're reading to your Kindle or other e-reader as a clean EPUB.",
 	"action": {
 		"default_title": "Send to e-reader",
