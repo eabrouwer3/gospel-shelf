@@ -1,10 +1,15 @@
 import { formText } from '#lib/server/forms.ts';
 import { db } from '#lib/server/db/index.ts';
-import { delivery, device } from '#lib/server/db/schema.ts';
-import { canUseCollection, requestDelivery } from '#lib/server/deliveries.ts';
+import { device } from '#lib/server/db/schema.ts';
+import {
+	canUseCollection,
+	recentDeliveries,
+	requestDelivery,
+	userOwnsDevice
+} from '#lib/server/deliveries.ts';
 import { collections, findCollection } from '#lib/server/shelf/collections.ts';
 import { fail } from '@sveltejs/kit';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -18,12 +23,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.from(device)
 			.where(eq(device.userId, user.id))
 			.orderBy(asc(device.createdAt)),
-		deliveries: await db
-			.select()
-			.from(delivery)
-			.where(eq(delivery.userId, user.id))
-			.orderBy(desc(delivery.createdAt))
-			.limit(20)
+		deliveries: await recentDeliveries(user.id, 20)
 	};
 };
 
@@ -44,13 +44,8 @@ export const actions: Actions = {
 
 		const deviceValue = formText(form, 'deviceId');
 		const deviceId = deviceValue === 'download' ? null : Number(deviceValue);
-		if (deviceId !== null) {
-			const [owned] = await db
-				.select({ id: device.id })
-				.from(device)
-				.where(and(eq(device.id, deviceId), eq(device.userId, user.id)));
-			if (!owned) return fail(400, { error: 'Pick one of your e-readers.' });
-		}
+		if (deviceId !== null && !(await userOwnsDevice(user.id, deviceId)))
+			return fail(400, { error: 'Pick one of your e-readers.' });
 
 		await requestDelivery({ userId: user.id, deviceId, collectionId: collection.id, params });
 		return { requested: collection.title };

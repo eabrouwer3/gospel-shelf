@@ -7,6 +7,10 @@ Gospel Shelf only makes a collection public once its publisher allows it. Each c
 - `pending`: we've asked, or need to ask. Only allowlisted users (the maintainer, friends and family) see it.
 - `private`: personal builds only. Never offered in the portal.
 
+The `pages` recipe, which builds a book from whatever page the extension is on, is `private`: it is for
+the allowlisted user's own reading, like saving a page to read later. Pages from FAIR, the Church and
+Interpreter still go through their site adapters, so Interpreter text stays unchanged.
+
 ## Status (checked 2026-11-29)
 
 | Publisher                                       | Terms                                                                                                                                                                                                                                                                                                  | Status    | Notes                                                                                                                                                                                                                                                                                                     |

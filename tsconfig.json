@@ -2,11 +2,12 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"strict": true,
-		"types": ["$app/types", "node", "bun"]
+		"types": ["$app/types", "node", "bun", "chrome"]
 	},
 	"include": [
 		"src",
 		"scripts",
+		"extension",
 		"drizzle.config.ts",
 		"vite.config.ts",
 		"prettier.config.js",

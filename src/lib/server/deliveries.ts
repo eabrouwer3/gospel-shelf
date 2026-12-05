@@ -1,5 +1,6 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { join } from 'node:path';
+import type { DeliveryRequest, DeliverySummary } from '../api';
 import { db } from './db';
 import { delivery, device } from './db/schema';
 import { findCollection, type Collection } from './shelf/collections';
@@ -17,6 +18,33 @@ const allowlist = new Set(
 /** Collections still waiting on the publisher's permission are only offered to allowlisted users. */
 export function canUseCollection(collection: Collection, email: string) {
 	return collection.permission === 'open' || allowlist.has(email.toLowerCase());
+}
+
+export async function userOwnsDevice(userId: string, deviceId: number) {
+	const [owned] = await db
+		.select({ id: device.id })
+		.from(device)
+		.where(and(eq(device.id, deviceId), eq(device.userId, userId)));
+	return Boolean(owned);
+}
+
+export async function deliverySummaries(userId: string, limit: number): Promise<DeliverySummary[]> {
+	return (await recentDeliveries(userId, limit)).map((row) => ({
+		id: row.id,
+		title: row.title ?? findCollection(row.collectionId)?.title ?? row.collectionId,
+		status: row.status,
+		error: row.error,
+		createdAt: row.createdAt.toISOString()
+	}));
+}
+
+export function recentDeliveries(userId: string, limit: number) {
+	return db
+		.select()
+		.from(delivery)
+		.where(eq(delivery.userId, userId))
+		.orderBy(desc(delivery.createdAt))
+		.limit(limit);
 }
 
 export function deliveryFile(id: number) {
@@ -66,6 +94,23 @@ async function processDelivery(id: number) {
 			.set({ status: 'failed', error: (error as Error).message, finishedAt: new Date() })
 			.where(eq(delivery.id, id));
 	}
+}
+
+/** Checks a delivery request from the extension or Claude and queues it; throws a message fit to show. */
+export async function queueDelivery(
+	user: { id: string; email: string },
+	{ collectionId, params, deviceId }: DeliveryRequest
+) {
+	const collection = findCollection(collectionId);
+	if (!collection || !canUseCollection(collection, user.email))
+		throw new Error('That recipe isn’t available');
+	if (Object.values(params).some((value) => typeof value !== 'string'))
+		throw new Error('Params must be strings');
+	const missing = collection.params.find((param) => param.required && !params[param.name]);
+	if (missing) throw new Error(`Missing ${missing.name}`);
+	if (deviceId !== null && !(await userOwnsDevice(user.id, deviceId)))
+		throw new Error('Pick one of your e-readers');
+	return requestDelivery({ userId: user.id, deviceId, collectionId: collection.id, params });
 }
 
 export async function requestDelivery(request: {

@@ -1,0 +1,23 @@
+{
+	"manifest_version": 3,
+	"name": "Shelf: send to e-reader",
+	"version": "0.2.0",
+	"description": "Send the article, series, issue or book you're reading to your Kindle or other e-reader as a clean EPUB.",
+	"action": {
+		"default_title": "Send to e-reader",
+		"default_popup": "popup.html",
+		"default_icon": { "16": "icon-16.png", "32": "icon-32.png" }
+	},
+	"icons": { "48": "icon-48.png", "128": "icon-128.png" },
+	"permissions": ["activeTab", "scripting", "storage", "downloads"],
+	"commands": {
+		"_execute_action": { "suggested_key": { "default": "Alt+Shift+K" } }
+	},
+	"browser_specific_settings": {
+		"gecko": {
+			"id": "shelf@ebrouwer.dev",
+			"strict_min_version": "128.0",
+			"data_collection_permissions": { "required": ["websiteContent", "browsingActivity"] }
+		}
+	}
+}
