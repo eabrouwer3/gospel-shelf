@@ -17,6 +17,7 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"shelf": "bun scripts/shelf.ts",
+		"extension:build": "bun scripts/build-extension.ts",
 		"test": "bun test",
 		"start": "bun build/index.js",
 		"db:generate": "drizzle-kit generate",
@@ -29,6 +30,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/bun": "^1.4.5",
+		"@types/chrome": "^0.3.9",
 		"@types/node": "^24",
 		"domhandler": "^5",
 		"drizzle-kit": "^0.31.11",
@@ -47,12 +49,16 @@
 		"vite": "^8.3.8"
 	},
 	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"@mozilla/readability": "^0.6.0",
 		"better-auth": "^1.7.29",
 		"cheerio": "^1.2.0",
 		"drizzle-orm": "^0.45.4",
 		"jszip": "^3.10.2",
+		"linkedom": "^0.18.15",
 		"postgres": "^4.2.0",
 		"resend": "^6.41.0",
-		"sharp": "^0.35.6"
+		"sharp": "^0.35.6",
+		"zod": "^4.6.7"
 	}
 }

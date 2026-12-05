@@ -17,6 +17,7 @@ jobs:
       - run: bun run lint
       - run: bun run check
       - run: bun test
+      - run: bun run extension:build
 
   epubcheck:
     runs-on: ubuntu-latest

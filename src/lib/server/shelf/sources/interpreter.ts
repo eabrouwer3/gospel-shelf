@@ -4,7 +4,7 @@ import { fetchBytes, fetchText } from '../http';
 import type { LinkSource } from '../model';
 import { loadFragment, sanitize, serialize } from '../xhtml';
 
-function articleSlug(url: URL) {
+export function articleSlug(url: URL) {
 	if (url.hostname === 'journal.interpreterfoundation.org') return url.pathname.replace(/\//g, '');
 	const match = url.pathname.match(/^\/journal\/([^/]+)\/?$/);
 	return match && match[1] !== 'volume' ? match[1] : null;
@@ -39,6 +39,20 @@ export async function readEpubBodies(bytes: Uint8Array): Promise<string[]> {
 	return bodies;
 }
 
+/** Fetches the publisher's own EPUB for an Interpreter article page. */
+export async function fetchInterpreterArticle(url: URL) {
+	const slug = articleSlug(url);
+	if (!slug) throw new Error(`Not an Interpreter article: ${url.href}`);
+	const $page = loadFragment(await fetchText(`https://interpreterfoundation.org/journal/${slug}`));
+	const epubUrl = $page('a[href*="/jnlepub/"]').attr('href');
+	if (!epubUrl) throw new Error(`No EPUB link on Interpreter page ${url.href}`);
+	return {
+		slug,
+		title: $page('meta[property="og:title"]').attr('content') ?? $page('h1').first().text().trim(),
+		epub: await fetchBytes(epubUrl)
+	};
+}
+
 export const interpreterLinks: LinkSource = {
 	handles(url) {
 		return (
@@ -50,14 +64,11 @@ export const interpreterLinks: LinkSource = {
 		return `interpreter:${articleSlug(url)}`;
 	},
 	async fetch(url) {
-		const page = await fetchText(`https://interpreterfoundation.org/journal/${articleSlug(url)}`);
-		const $page = loadFragment(page);
-		const epubUrl = $page('a[href*="/jnlepub/"]').attr('href');
-		if (!epubUrl) throw new Error(`No EPUB link on Interpreter page ${url.href}`);
-		const $article = loadFragment((await readEpubBodies(await fetchBytes(epubUrl))).join(''));
+		const { title, epub } = await fetchInterpreterArticle(url);
+		const $article = loadFragment((await readEpubBodies(epub)).join(''));
 		$article('img').remove();
 		return {
-			title: $page('meta[property="og:title"]').attr('content') ?? $page('h1').first().text(),
+			title,
 			html: sanitize(serialize($article)),
 			sourceUrl: url.href,
 			group: 'Interpreter'
