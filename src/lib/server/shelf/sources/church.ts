@@ -112,11 +112,20 @@ function fetchStudyPage(uri: string) {
 	);
 }
 
-/** Flattens a table of contents into readable pages, skipping the "Contents" index pages. */
-export function tocPages(toc: Toc) {
+/**
+ * Flattens a table of contents into readable pages, skipping the "Contents" index pages.
+ * Given a `region`, a magazine's "Regional Articles" keep only the sections whose title
+ * contains it (e.g. "United States"), the way a printed edition carries one region's pages.
+ */
+export function tocPages(toc: Toc, region?: string) {
 	const pages: { uri: string; title: string; section?: string }[] = [];
 	const walk = (entries: TocEntry[], section?: string) => {
 		for (const entry of entries) {
+			const otherRegion =
+				region &&
+				/^Regional/i.test(section ?? '') &&
+				!entry.section?.title?.toLowerCase().includes(region.toLowerCase());
+			if (entry.section && otherRegion) continue;
 			if (entry.section) walk(entry.section.entries ?? [], entry.section.title ?? section);
 			else if (entry.content && entry.content.title !== 'Contents' && entry.content.uri !== toc.uri)
 				pages.push({ ...entry.content, section });
@@ -128,13 +137,14 @@ export function tocPages(toc: Toc) {
 
 /** Fetches a whole Gospel Library publication (book, manual, scripture volume or magazine issue) as chapters. */
 export async function fetchChurchBook(
-	uri: string
+	uri: string,
+	region?: string
 ): Promise<{ title: string; chapters: Chapter[] }> {
 	const toc = await fetchJson<Toc>(
 		`${origin}/study/api/v3/language-pages/type/toc?lang=eng&uri=${encodeURIComponent(uri)}`
 	);
 	const chapters = await Promise.all(
-		tocPages(toc).map(async (entry) => ({
+		tocPages(toc, region).map(async (entry) => ({
 			title: entry.title.replace(/\u00a0/g, ' '),
 			section: entry.section,
 			sourceUrl: `${origin}/study${entry.uri}?lang=eng`,

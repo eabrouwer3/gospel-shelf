@@ -125,4 +125,30 @@ describe('tocPages', () => {
 			{ uri: '/scriptures/bofm/1-ne/1', title: '1 Nephi 1', section: '1 Nephi' }
 		]);
 	});
+
+	it('keeps only the chosen region of a magazine’s regional pages', () => {
+		const regional = (title: string, uri: string) => ({
+			section: { title, entries: [{ content: { uri, title: `${title} article` } }] }
+		});
+		const pages = tocPages(
+			{
+				title: 'Liahona December 2026',
+				uri: '/liahona/2026/12',
+				entries: [
+					{ content: { uri: '/liahona/2026/12/01', title: 'Christmas Message' } },
+					{
+						section: {
+							title: 'Regional Articles',
+							entries: [
+								regional('Australia Local Pages', '/au'),
+								regional('United States and Canada Section', '/us')
+							]
+						}
+					}
+				]
+			},
+			'united states'
+		);
+		expect(pages.map((page) => page.uri)).toEqual(['/liahona/2026/12/01', '/us']);
+	});
 });

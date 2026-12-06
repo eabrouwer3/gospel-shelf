@@ -82,7 +82,8 @@ async function churchCollectionBook(
 	params: Record<string, string | undefined>,
 	overrides: Partial<Book> = {}
 ) {
-	const { title, chapters } = await fetchChurchBook(uri);
+	const region = params.region?.toLowerCase() === 'all' ? undefined : params.region;
+	const { title, chapters } = await fetchChurchBook(uri, region);
 	return packBook({
 		id: slugify(uri),
 		title,
@@ -114,16 +115,26 @@ const magazineCollections: Collection[] = (Object.keys(magazines) as Magazine[])
 		permission: 'pending',
 		params: [
 			{ name: 'issue', description: 'Issue as YYYY/MM; defaults to the newest', required: false },
+			{
+				name: 'region',
+				description:
+					'Regional pages to keep, e.g. "Australia", or "all"; defaults to "United States"',
+				required: false
+			},
 			linkedParam
 		],
 		async build(params) {
 			const uri = params.issue ? `/${magazine}/${params.issue}` : await latestIssueUri(magazine);
 			const [, year, month] = uri.split('/').slice(1);
 			const coverUrl = await issueCoverUrl(magazine, uri).catch(() => null);
-			return churchCollectionBook(uri, params, {
-				title: `${magazines[magazine]}, ${issueName(year, month)}`,
-				coverUrl: coverUrl ?? undefined
-			});
+			return churchCollectionBook(
+				uri,
+				{ ...params, region: params.region ?? 'United States' },
+				{
+					title: `${magazines[magazine]}, ${issueName(year, month)}`,
+					coverUrl: coverUrl ?? undefined
+				}
+			);
 		},
 		match(url) {
 			const [name, year, month] = studySegments(url) ?? [];
