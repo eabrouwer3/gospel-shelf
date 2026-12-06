@@ -146,7 +146,9 @@ Runs at https://shelf.ebrouwer.dev on Railway (project `shelf`), deployed on eve
 - **DNS:** Porkbun has a `shelf` CNAME to Railway plus a `_railway-verify.shelf` TXT record.
 
 Environment variables are listed in `.env.example`. Set `BODY_SIZE_LIMIT=20M` so bundles of captured
-pages fit in one request. `ORIGIN` and `BETTER_AUTH_URL` are the public URL.
+pages fit in one request. `ORIGIN` and `BETTER_AUTH_URL` are the public URL. Set
+`RAILPACK_DEPLOY_APT_PACKAGES="fontconfig fonts-dejavu-core"`: the generated covers draw their title
+with a system font, and the base image has none.
 
 ## License
 
