@@ -126,11 +126,11 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 					? `<h2>Scripture references</h2>${popups
 							.map(
 								(popup) =>
-									`<aside epub:type="footnote" id="${popup.id}"><p><a href="${chapterFile(index)}#${popup.refId}">${escapeXml(popup.title)}</a></p>${popup.html}</aside>`
+									`<aside epub:type="footnote" id="${popup.id}"><p><a href="${chapterFile(index)}#${popup.refId}">${escapeXml(popup.title)}</a> ${popup.html}</p></aside>`
 							)
 							.join('')}`
 					: ''
-			}<p class="back"><a href="${chapterFile(index)}#end">↩ Back to ${escapeXml(chapter.title)}</a></p>`
+			}<p class="back"><a href="${chapterFile(index)}#end">↩ Back to the end of ${escapeXml(chapter.title)}</a></p>`
 		);
 	}
 
@@ -149,10 +149,11 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 			.join('');
 		addPage(linkedIndexFile, 'Linked Articles', `<h1 id="top">Linked Articles</h1>${index}`);
 		for (const [index, article] of book.linked.entries()) {
+			const back = `<p class="back">${article.back ? `<a href="${article.back.href}">↩ Back to ${escapeXml(article.back.title)}</a> · ` : ''}<a href="${linkedIndexFile}">Linked Articles</a></p>`;
 			addPage(
 				linkedArticleFile(index),
 				article.title,
-				`<h1 id="top">${escapeXml(article.title)}</h1><p class="origin">${escapeXml(article.group)} · <span class="url">${escapeXml(article.sourceUrl)}</span></p>${removeImages(article.html)}<p class="back"><a href="${linkedIndexFile}">↩ Linked Articles</a></p>`
+				`<h1 id="top">${escapeXml(article.title)}</h1><p class="origin">${escapeXml(article.group)} · <span class="url">${escapeXml(article.sourceUrl)}</span></p>${back}${removeImages(article.html)}${back}`
 			);
 		}
 	}

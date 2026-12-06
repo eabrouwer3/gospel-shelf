@@ -11,7 +11,7 @@ const scripture: LinkSource = {
 			html:
 				url.pathname === '/long'
 					? `<p>${'verse '.repeat(400)}</p>`
-					: '<p id="p2">Second <a href="/study/x?lang=eng">verse</a>.<img src="x.png"/></p>',
+					: '<p id="p2"><span>2 </span>Second <a href="/study/x?lang=eng">verse</a>.<img src="x.png"/></p><p><span>3 </span>Third.</p>',
 			sourceUrl: url.href,
 			group: 'Scriptures'
 		})
@@ -53,8 +53,15 @@ describe('materializeLinks', () => {
 
 	it('points handled links into the book and turns the rest into plain text', () => {
 		expect(book.chapters[0].html).toBe(
-			'<p><a href="linked-0001.xhtml">One</a>, <a href="linked-0001.xhtml">again</a>, elsewhere, broken.</p>'
+			'<p><a href="linked-0001.xhtml" id="linked-ref-1">One</a>, <a href="linked-0001.xhtml">again</a>, elsewhere, broken.</p>'
 		);
+	});
+
+	it('links each pulled-in page back to where the main text first mentions it', () => {
+		expect(book.linked[0].back).toEqual({
+			href: 'chapter-001.xhtml#linked-ref-1',
+			title: 'Part 1'
+		});
 	});
 
 	it('links notes to their pulled-in page', () => {
@@ -85,10 +92,15 @@ const scriptureBook = await materializeLinks(
 describe('materializeLinks with scripture', () => {
 	it('turns short passages into one pop-up footnote linked from every mention', () => {
 		expect(scriptureBook.chapters[0].html).toBe(
-			'<p><a href="notes-001.xhtml#fn-1" id="ref-1" epub:type="noteref">v2</a> <a href="notes-001.xhtml#fn-1" epub:type="noteref">again</a> <a href="linked-0002.xhtml">long</a></p>'
+			'<p><a href="notes-001.xhtml#fn-1" id="ref-1" epub:type="noteref">v2</a> <a href="notes-001.xhtml#fn-1" epub:type="noteref">again</a> <a href="linked-0002.xhtml" id="linked-ref-1">long</a></p>'
 		);
 		expect(scriptureBook.chapters[0].popups).toEqual([
-			{ id: 'fn-1', refId: 'ref-1', title: 'Book 3:2', html: '<p>Second verse.</p>' }
+			{
+				id: 'fn-1',
+				refId: 'ref-1',
+				title: 'Book 3:2',
+				html: '<span>2 </span>Second verse. <span>3 </span>Third.'
+			}
 		]);
 	});
 });
@@ -114,5 +126,24 @@ describe('materializeLinks within one book', () => {
 		);
 		expect(book.chapters[0].html).toBe('<p><a href="chapter-002.xhtml">next</a></p>');
 		expect(book.linked).toEqual([]);
+	});
+});
+
+describe('materializeLinks with image links', () => {
+	it('shows a linked image once, after its paragraph, and keeps the link text', async () => {
+		const { chapters } = await materializeLinks(
+			[
+				{
+					title: 'Images',
+					sourceUrl: 'https://www.fairlatterdaysaints.org/blog/images',
+					html: '<p>See <a href="/a.png">this</a> and <a href="/a.png">again</a>.</p><p><a href="/answers/File:B.jpg">B</a></p>',
+					notes: []
+				}
+			],
+			[]
+		);
+		expect(chapters[0].html).toBe(
+			'<p>See this and again.</p><p><img src="https://www.fairlatterdaysaints.org/a.png" alt=""/></p><p>B</p><p><img src="https://www.fairlatterdaysaints.org/answers/Special:FilePath/B.jpg" alt=""/></p>'
+		);
 	});
 });

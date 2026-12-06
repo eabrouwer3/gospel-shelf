@@ -32,6 +32,8 @@ export type LinkedArticle = {
 	sourceUrl: string;
 	/** Groups the article in the appendix, e.g. "Scriptures" or "FAIR". */
 	group: string;
+	/** Where the main text first links to it, for the "back" link. */
+	back?: { href: string; title: string };
 };
 
 export type LinkSource = {

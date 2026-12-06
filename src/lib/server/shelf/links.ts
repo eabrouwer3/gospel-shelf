@@ -1,6 +1,6 @@
 import type { Chapter, LinkedArticle, LinkSource, Popup } from './model';
 import { chapterFile, linkedArticleFile, notesFile } from './model';
-import { loadFragment, serialize } from './xhtml';
+import { escapeXml, loadFragment, serialize } from './xhtml';
 
 const trackingParams = ['fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign', 'clang'];
 const hostAliases: Record<string, string> = {
@@ -40,14 +40,29 @@ export function absoluteUrl(href: string, base: string) {
 /** Scripture passages up to this many characters pop up in place instead of jumping to the appendix. */
 const popupMaxChars = 1500;
 
+const blockTags =
+	'p, div, li, ul, ol, blockquote, section, h1, h2, h3, h4, h5, h6, figure, figcaption';
+
+/** Flattens a passage into one inline run, because Kindle's pop-up shows only a footnote's first paragraph. */
 function popupHtml(html: string) {
 	const $ = loadFragment(html);
 	$('img').remove();
 	$('[id]').removeAttr('id');
-	$('a').each((_, link) => {
-		$(link).replaceWith($(link).contents());
+	$('br').replaceWith(' ');
+	$('a').each((_, node) => {
+		$(node).replaceWith($(node).contents());
 	});
-	return serialize($);
+	$(blockTags).each((_, node) => {
+		$(node).after(' ').replaceWith($(node).contents());
+	});
+	return serialize($).replace(/\s+/g, ' ').trim();
+}
+
+/** The image file a link points at (directly or through a MediaWiki `File:` page), or null. */
+function linkedImageUrl(href: string, base: string) {
+	const url = absoluteUrl(href, base);
+	if (!url || !/\.(png|jpe?g|gif|webp)$/i.test(new URL(url).pathname)) return null;
+	return url.replace('/File:', '/Special:FilePath/');
 }
 
 export type LinkedBook = { chapters: Chapter[]; linked: LinkedArticle[] };
@@ -121,12 +136,15 @@ export async function materializeLinks(
 			.map(({ key }) => key)
 	);
 
+	const backByKey = new Map<string, { href: string; title: string }>();
+
 	const rewrite = (
 		html: string,
 		base: string,
 		chapter?: { index: number; popups: Map<string, Popup> }
 	) => {
 		const $ = loadFragment(html);
+		const shownImages = new Set<string>();
 		$('a[href]').each((_, node) => {
 			const link = $(node);
 			const href = link.attr('href') ?? '';
@@ -147,30 +165,51 @@ export async function materializeLinks(
 					link.attr('id', popup.refId);
 				}
 				link.attr('href', `${notesFile(chapter.index)}#${popup.id}`).attr('epub:type', 'noteref');
-			} else if (target) link.attr('href', target);
-			else if (link.attr('id')) link.removeAttr('href');
-			else link.replaceWith(link.contents());
+			} else if (target) {
+				link.attr('href', target);
+				if (chapter && fileByKey.has(match.key) && !backByKey.has(match.key)) {
+					const id = link.attr('id') ?? `linked-ref-${backByKey.size + 1}`;
+					link.attr('id', id);
+					backByKey.set(match.key, {
+						href: `${chapterFile(chapter.index)}#${id}`,
+						title: chapters[chapter.index].title
+					});
+				}
+			} else {
+				const imageUrl = chapter && linkedImageUrl(href, base);
+				if (imageUrl && !shownImages.has(imageUrl)) {
+					shownImages.add(imageUrl);
+					const block = link.closest('p, blockquote');
+					const image = `<img src="${escapeXml(imageUrl)}" alt=""/>`;
+					if (block.length) block.after(`<p>${image}</p>`);
+					else link.after(image);
+				}
+				if (link.attr('id')) link.removeAttr('href');
+				else link.replaceWith(link.contents());
+			}
 		});
 		return serialize($);
 	};
 
+	const rewrittenChapters = chapters.map((chapter, index) => {
+		const popups = new Map<string, Popup>();
+		return {
+			...chapter,
+			html: rewrite(chapter.html, chapter.sourceUrl, { index, popups }),
+			popups: [...popups.values()],
+			notes: chapter.notes.map((note) => {
+				const match = keyOf(normalizeUrl(note.url, chapter.sourceUrl));
+				const bookHref = match && fileByKey.get(match.key);
+				return bookHref ? { ...note, bookHref, bookTitle: titleByKey.get(match.key) } : note;
+			})
+		};
+	});
 	return {
-		chapters: chapters.map((chapter, index) => {
-			const popups = new Map<string, Popup>();
-			return {
-				...chapter,
-				html: rewrite(chapter.html, chapter.sourceUrl, { index, popups }),
-				popups: [...popups.values()],
-				notes: chapter.notes.map((note) => {
-					const match = keyOf(normalizeUrl(note.url, chapter.sourceUrl));
-					const bookHref = match && fileByKey.get(match.key);
-					return bookHref ? { ...note, bookHref, bookTitle: titleByKey.get(match.key) } : note;
-				})
-			};
-		}),
-		linked: present.map(({ article }) => ({
+		chapters: rewrittenChapters,
+		linked: present.map(({ key, article }) => ({
 			...article,
-			html: rewrite(article.html, article.sourceUrl)
+			html: rewrite(article.html, article.sourceUrl),
+			back: backByKey.get(key)
 		}))
 	};
 }
