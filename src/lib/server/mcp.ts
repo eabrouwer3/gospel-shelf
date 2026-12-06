@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { linkedModes } from '../api';
 import { db } from './db';
 import { device } from './db/schema';
 import { canUseCollection, deliverySummaries, queueDelivery } from './deliveries';
@@ -15,6 +16,13 @@ const deviceParam = z
 	.optional()
 	.describe(
 		'E-reader name, or "download" to keep the EPUB for download. Defaults to the first e-reader.'
+	);
+
+const linkedParam = z
+	.enum(linkedModes)
+	.optional()
+	.describe(
+		'Pages the book links to: "none" (default) keeps them as web links, "excerpts" adds the opening of each, "full" adds each whole. Use excerpts or full only when the user asks for linked articles.'
 	);
 
 function text(value: unknown) {
@@ -84,16 +92,17 @@ function createServer(user: User) {
 			inputSchema: {
 				url: z.string().url(),
 				option: z.number().int().min(0).optional(),
-				device: deviceParam
+				device: deviceParam,
+				linked: linkedParam
 			}
 		},
-		async ({ url, option = 0, device: deviceName }) => {
+		async ({ url, option = 0, device: deviceName, linked = 'none' }) => {
 			const options = await optionsForLink(url, available(user));
 			const chosen = options[option];
 			if (!chosen) throw new Error(`No option ${option} for ${url}; call page_options to see them`);
 			const params = chosen.wantsCapture
-				? { ...chosen.params, pages: JSON.stringify([{ url }]) }
-				: chosen.params;
+				? { ...chosen.params, linked, pages: JSON.stringify([{ url }]) }
+				: { ...chosen.params, linked };
 			const deviceId = await resolveDevice(user, deviceName);
 			const id = await queueDelivery(user, { collectionId: chosen.collectionId, params, deviceId });
 			return text(
@@ -111,15 +120,17 @@ function createServer(user: User) {
 			inputSchema: {
 				urls: z.array(z.string().url()).min(1).max(100),
 				title: z.string().optional().describe('Book title; defaults to the first article'),
-				device: deviceParam
+				device: deviceParam,
+				linked: linkedParam
 			}
 		},
-		async ({ urls, title, device: deviceName }) => {
+		async ({ urls, title, device: deviceName, linked = 'none' }) => {
 			const deviceId = await resolveDevice(user, deviceName);
 			const id = await queueDelivery(user, {
 				collectionId: 'pages',
 				params: {
 					pages: JSON.stringify(urls.map((url) => ({ url }))),
+					linked,
 					...(title ? { title } : {})
 				},
 				deviceId

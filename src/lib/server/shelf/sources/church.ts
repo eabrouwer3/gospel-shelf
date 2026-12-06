@@ -183,11 +183,12 @@ export const churchLinks: LinkSource = {
 			sourceUrl: url.href,
 			group: uri.startsWith('/scriptures/') ? 'Scriptures' : 'Church'
 		};
-	}
+	},
+	popup: (url) => parseStudyUrl(url)!.uri.startsWith('/scriptures/')
 };
 
 /** Church links limited to scripture, for Church books whose other links (talks, manuals) would balloon the appendix. */
 export const scriptureLinks: LinkSource = {
 	...churchLinks,
-	handles: (url) => churchLinks.handles(url) && parseStudyUrl(url)!.uri.startsWith('/scriptures/')
+	handles: (url) => churchLinks.handles(url) && churchLinks.popup!(url)
 };

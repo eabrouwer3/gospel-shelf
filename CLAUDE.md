@@ -23,7 +23,7 @@ README.md for the product and docs/permissions.md for content licensing.
   - `sources/`: one adapter per site. `fair.ts` (WordPress REST + MediaWiki API),
     `church.ts` (the unofficial study content and table-of-contents APIs used by churchofjesuschrist.org: linked passages, whole books, magazine issues),
     `interpreter.ts` (the publisher's own per-article EPUBs)
-  - `links.ts`: pulls linked pages into the appendix, one level deep; other links become plain text. `normalizeUrl` (https, canonical host) is for matching adapters and keys; fetch with `absoluteUrl`, which keeps the URL as written
+  - `links.ts`: rewrites links by the `linked` mode (`none` by default, `excerpts`, `full`): linked pages go into an appendix one level deep (whole or cut to their opening), scripture becomes pop-up footnotes, and other links stay web links with a numbered note showing the address; links to image files show the image. `normalizeUrl` (https, canonical host) is for matching adapters and keys; fetch with `absoluteUrl`, which keeps the URL as written
   - `epub.ts`: EPUB3 writer. Spine order: title, chapters, sources, linked-article index, linked articles
   - `collections.ts`: the recipes, each with `params`, a `permission`, `build` (returns the finished EPUB; Interpreter EPUBs are passed through unchanged) and `match(url)`, which decides what the extension offers on a page (`optionsForUrl`)
   - `pages.ts`: the `pages` recipe's chapters: a site adapter (`LinkSource`) when one handles the URL, else the article the extension captured, else the article read from the fetched page (`extract.ts`: Readability on linkedom)

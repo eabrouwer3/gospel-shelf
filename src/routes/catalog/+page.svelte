@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { linkedModes } from '#lib/api.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -54,11 +55,17 @@
 				{#each collection.params as param (param.name)}
 					<label class="block">
 						<span class="text-sm text-stone-600">{param.description}</span>
-						<input
-							name={param.name}
-							required={param.required}
-							class="mt-1 w-full rounded border border-stone-300 px-3 py-2"
-						/>
+						{#if param.name === 'linked'}
+							<select name="linked" class="mt-1 block rounded border border-stone-300 px-3 py-2">
+								{#each linkedModes as mode (mode)}<option>{mode}</option>{/each}
+							</select>
+						{:else}
+							<input
+								name={param.name}
+								required={param.required}
+								class="mt-1 w-full rounded border border-stone-300 px-3 py-2"
+							/>
+						{/if}
 					</label>
 				{/each}
 				<div class="flex flex-wrap gap-2">

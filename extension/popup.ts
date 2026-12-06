@@ -3,6 +3,7 @@ import type {
 	DeliveryRequest,
 	DeliverySummary,
 	Feed,
+	LinkedMode,
 	Me,
 	PageOption,
 	SubscriptionRequest
@@ -15,6 +16,7 @@ const main = element('main');
 const message = element('message');
 const optionsList = element<HTMLFieldSetElement>('options');
 const deviceSelect = element<HTMLSelectElement>('device');
+const linkedSelect = element<HTMLSelectElement>('linked');
 const bundleSection = element('bundle');
 const bundleList = element('bundle-list');
 const recentSection = element('recent');
@@ -86,7 +88,7 @@ async function sendSelected() {
 	const checked = optionsList.querySelector<HTMLInputElement>('input:checked');
 	const option = options[Number(checked?.value ?? 0)];
 	if (!option) return;
-	const params = { ...option.params };
+	const params: Record<string, string> = { ...option.params, linked: linkedSelect.value };
 	if (option.wantsCapture) params.pages = JSON.stringify([await capturedOrLink()]);
 	await deliver({ collectionId: option.collectionId, params, deviceId: selectedDevice() });
 	say(`Building “${option.label}”. It can take a few minutes for big books.`);
@@ -211,6 +213,7 @@ async function start() {
 	);
 	if (stored.deviceId && [...deviceSelect.options].some((o) => o.value === stored.deviceId))
 		deviceSelect.value = stored.deviceId;
+	linkedSelect.value = stored.linked ?? 'none';
 	renderOptions();
 	renderFeed(page.feeds?.[0]);
 	await refreshRecent();
@@ -243,6 +246,7 @@ element('create-token').onclick = () => {
 	void chrome.tabs.create({ url: new URL('/extension', server).href });
 };
 deviceSelect.onchange = () => void save({ deviceId: deviceSelect.value });
+linkedSelect.onchange = () => void save({ linked: linkedSelect.value as LinkedMode });
 
 busy(element('send'), sendSelected);
 element('manage-kindle').onclick = () =>
@@ -264,7 +268,11 @@ busy(element('send-bundle'), async () => {
 	const title = element<HTMLInputElement>('bundle-title').value.trim();
 	await deliver({
 		collectionId: 'pages',
-		params: { pages: JSON.stringify(bundle), ...(title ? { title } : {}) },
+		params: {
+			pages: JSON.stringify(bundle),
+			linked: linkedSelect.value,
+			...(title ? { title } : {})
+		},
 		deviceId: selectedDevice()
 	});
 	bundle = [];

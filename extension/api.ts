@@ -1,10 +1,14 @@
-import type { CapturedPage } from '../src/lib/api';
+import type { CapturedPage, LinkedMode } from '../src/lib/api';
 
 export type Settings = { server: string; token: string };
 
 export const defaultServer = 'https://shelf.ebrouwer.dev';
 
-export type Stored = Partial<Settings> & { deviceId?: string; bundle?: CapturedPage[] };
+export type Stored = Partial<Settings> & {
+	deviceId?: string;
+	linked?: LinkedMode;
+	bundle?: CapturedPage[];
+};
 
 export async function load(): Promise<Stored> {
 	return chrome.storage.local.get<Stored>(null);

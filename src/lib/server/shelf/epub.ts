@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import { embedImages, removeImages, type ImageAsset } from './images';
-import type { Book } from './model';
+import type { Book, Chapter, Popup } from './model';
 import { chapterFile, linkedArticleFile, notesFile } from './model';
 import { escapeXml } from './xhtml';
 
@@ -26,6 +26,20 @@ function page(title: string, body: string) {
 }
 
 const linkedIndexFile = 'linked-index.xhtml';
+
+function hasNotesPage(chapter: Chapter) {
+	return chapter.notes.length || chapter.popups?.length || chapter.webLinks?.length;
+}
+
+function footnotes(heading: string, notes: Popup[] | undefined, chapterIndex: number) {
+	if (!notes?.length) return '';
+	return `<h2>${heading}</h2>${notes
+		.map(
+			(note) =>
+				`<aside epub:type="footnote" id="${note.id}"><p><a href="${chapterFile(chapterIndex)}#${note.refId}">${escapeXml(note.title)}</a> ${note.html}</p></aside>`
+		)
+		.join('')}`;
+}
 
 function wrapTitle(title: string, maxLine = 18) {
 	const lines: string[] = [];
@@ -97,10 +111,9 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 	for (const [index, chapter] of book.chapters.entries()) {
 		const embedded = await embedImages(chapter.html, chapter.sourceUrl, embeddedImages);
 		images.push(...embedded.assets);
-		const sourcesLink =
-			chapter.notes.length || chapter.popups?.length
-				? `<p class="sources-link" id="end"><a href="${notesFile(index)}">${chapter.notes.length ? `Sources (${chapter.notes.length})` : 'Scripture references'} →</a></p>`
-				: '';
+		const sourcesLink = hasNotesPage(chapter)
+			? `<p class="sources-link" id="end"><a href="${notesFile(index)}">${chapter.notes.length ? `Sources (${chapter.notes.length})` : 'Notes'} →</a></p>`
+			: '';
 		addPage(
 			chapterFile(index),
 			chapter.title,
@@ -109,8 +122,7 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 	}
 
 	for (const [index, chapter] of book.chapters.entries()) {
-		const popups = chapter.popups ?? [];
-		if (!chapter.notes.length && !popups.length) continue;
+		if (!hasNotesPage(chapter)) continue;
 		const items = chapter.notes
 			.map((note) =>
 				note.bookHref
@@ -121,16 +133,7 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 		addPage(
 			notesFile(index),
 			`Sources: ${chapter.title}`,
-			`<h1 id="top">Sources: ${escapeXml(chapter.title)}</h1>${items ? `<ol>${items}</ol>` : ''}${
-				popups.length
-					? `<h2>Scripture references</h2>${popups
-							.map(
-								(popup) =>
-									`<aside epub:type="footnote" id="${popup.id}"><p><a href="${chapterFile(index)}#${popup.refId}">${escapeXml(popup.title)}</a> ${popup.html}</p></aside>`
-							)
-							.join('')}`
-					: ''
-			}<p class="back"><a href="${chapterFile(index)}#end">↩ Back to the end of ${escapeXml(chapter.title)}</a></p>`
+			`<h1 id="top">Sources: ${escapeXml(chapter.title)}</h1>${items ? `<ol>${items}</ol>` : ''}${footnotes('Scripture references', chapter.popups, index)}${footnotes('Links', chapter.webLinks, index)}<p class="back"><a href="${chapterFile(index)}#end">↩ Back to the end of ${escapeXml(chapter.title)}</a></p>`
 		);
 	}
 
@@ -172,7 +175,7 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 			);
 	}
 	const withNotes = book.chapters.flatMap((chapter, index) =>
-		chapter.notes.length || chapter.popups?.length ? [{ chapter, index }] : []
+		hasNotesPage(chapter) ? [{ chapter, index }] : []
 	);
 	if (withNotes.length)
 		navItems.push(

@@ -1,6 +1,7 @@
+import type { LinkedMode } from '../../api';
 import type { Chapter, LinkedArticle, LinkSource, Popup } from './model';
 import { chapterFile, linkedArticleFile, notesFile } from './model';
-import { escapeXml, loadFragment, serialize } from './xhtml';
+import { escapeXml, loadFragment, sanitize, serialize } from './xhtml';
 
 const trackingParams = ['fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign', 'clang'];
 const hostAliases: Record<string, string> = {
@@ -58,27 +59,55 @@ function popupHtml(html: string) {
 	return serialize($).replace(/\s+/g, ' ').trim();
 }
 
-/** The image file a link points at (directly or through a MediaWiki `File:` page), or null. */
+/** The image file a link points at (directly, through a MediaWiki `File:` page or a Dropbox share), or null. */
 function linkedImageUrl(href: string, base: string) {
-	const url = absoluteUrl(href, base);
-	if (!url || !/\.(png|jpe?g|gif|webp)$/i.test(new URL(url).pathname)) return null;
-	return url.replace('/File:', '/Special:FilePath/');
+	const absolute = absoluteUrl(href, base);
+	if (!absolute) return null;
+	const url = new URL(absolute);
+	if (!/\.(png|jpe?g|gif|webp)$/i.test(url.pathname)) return null;
+	if (url.hostname.endsWith('dropbox.com')) {
+		url.searchParams.delete('dl');
+		url.searchParams.set('raw', '1');
+	}
+	return url.href.replace('/File:', '/Special:FilePath/');
 }
 
 export type LinkedBook = { chapters: Chapter[]; linked: LinkedArticle[] };
 
+/** Linked pages longer than this are cut to their opening paragraphs in `excerpts` mode. */
+const excerptMaxChars = 4000;
+const excerptChars = 1500;
+
+/** Cuts a long page to its opening paragraphs, skipping navigation and other non-paragraph blocks. */
+function excerpt(html: string) {
+	const $ = loadFragment(html);
+	if ($.root().text().length <= excerptMaxChars) return html;
+	const opening: string[] = [];
+	let kept = 0;
+	for (const node of $('p').toArray()) {
+		if (kept >= excerptChars) break;
+		const text = $(node).text().trim();
+		if (!text) continue;
+		opening.push(serialize($, node));
+		kept += text.length;
+	}
+	return `${sanitize(opening.join(''))}<p class="origin">Excerpt. The full article is at the address above.</p>`;
+}
+
 /**
- * Pulls the pages a book links to into an appendix, one level deep. Links any
- * source handles point into the book; every other outbound link becomes plain
- * text, since an e-reader with its browser locked down can't follow it. Pages that
- * fail to fetch are left as plain text rather than failing the build. Short scripture
- * passages linked from a chapter also become pop-up footnotes on that chapter's
- * sources page, so the verse shows in place on readers that support EPUB footnotes.
- * Links to a page that is itself a chapter of the book point at that chapter.
+ * Rewrites a book's links for an e-reader. Links to another chapter point at it;
+ * short passages a source can pop up (scripture verses) become pop-up footnotes on
+ * the chapter's sources page. In `excerpts` and `full` mode, pages a source handles
+ * are pulled into an appendix, one level deep, whole or cut to their opening.
+ * Any other link in a chapter stays a web link and gets a numbered note with its
+ * address, so readers with no browser can still see where it went; links to an
+ * image file also show the image. Pages that fail to fetch are treated like any
+ * other web link rather than failing the build.
  */
 export async function materializeLinks(
 	chapters: Chapter[],
-	sources: LinkSource[]
+	sources: LinkSource[],
+	mode: LinkedMode
 ): Promise<LinkedBook> {
 	const firstUrlByKey = new Map<string, URL>();
 	const keyOf = (url: URL | null) => {
@@ -104,8 +133,9 @@ export async function materializeLinks(
 		for (const href of hrefs) {
 			const url = normalizeUrl(href, chapter.sourceUrl);
 			const match = keyOf(url);
-			if (url && match && !chapterFileByKey.has(match.key) && !firstUrlByKey.has(match.key))
-				firstUrlByKey.set(match.key, url);
+			if (!url || !match || chapterFileByKey.has(match.key) || firstUrlByKey.has(match.key))
+				continue;
+			if (mode !== 'none' || match.source.popup?.(url)) firstUrlByKey.set(match.key, url);
 		}
 	}
 
@@ -122,26 +152,28 @@ export async function materializeLinks(
 		})
 	);
 	const present = fetched.filter((entry) => entry !== null);
-	const fileByKey = new Map(present.map(({ key }, index) => [key, linkedArticleFile(index)]));
-	const titleByKey = new Map(present.map(({ key, article }) => [key, article.title]));
-
 	const articleByKey = new Map(present.map(({ key, article }) => [key, article]));
 	const popupKeys = new Set(
 		present
-			.filter(
-				({ article }) =>
-					article.group === 'Scriptures' &&
+			.filter(({ key, article }) => {
+				const url = firstUrlByKey.get(key)!;
+				return (
+					keyOf(url)!.source.popup?.(url) &&
 					loadFragment(article.html).text().length <= popupMaxChars
-			)
+				);
+			})
 			.map(({ key }) => key)
 	);
+	const appendix = mode === 'none' ? [] : present;
+	const fileByKey = new Map(appendix.map(({ key }, index) => [key, linkedArticleFile(index)]));
+	const titleByKey = new Map(appendix.map(({ key, article }) => [key, article.title]));
 
 	const backByKey = new Map<string, { href: string; title: string }>();
 
 	const rewrite = (
 		html: string,
 		base: string,
-		chapter?: { index: number; popups: Map<string, Popup> }
+		chapter?: { index: number; popups: Map<string, Popup>; webLinks: Map<string, Popup> }
 	) => {
 		const $ = loadFragment(html);
 		const shownImages = new Set<string>();
@@ -151,6 +183,7 @@ export async function materializeLinks(
 			if (href.startsWith('#')) return;
 			const match = keyOf(normalizeUrl(href, base));
 			const target = match && (chapterFileByKey.get(match.key) ?? fileByKey.get(match.key));
+			const webUrl = absoluteUrl(href, base);
 			if (chapter && match && popupKeys.has(match.key)) {
 				let popup = chapter.popups.get(match.key);
 				if (!popup) {
@@ -175,8 +208,8 @@ export async function materializeLinks(
 						title: chapters[chapter.index].title
 					});
 				}
-			} else {
-				const imageUrl = chapter && linkedImageUrl(href, base);
+			} else if (chapter && webUrl) {
+				const imageUrl = linkedImageUrl(href, base);
 				if (imageUrl && !shownImages.has(imageUrl)) {
 					shownImages.add(imageUrl);
 					const block = link.closest('p, blockquote');
@@ -184,19 +217,36 @@ export async function materializeLinks(
 					if (block.length) block.after(`<p>${image}</p>`);
 					else link.after(image);
 				}
-				if (link.attr('id')) link.removeAttr('href');
-				else link.replaceWith(link.contents());
-			}
+				let note = chapter.webLinks.get(webUrl);
+				const first = !note;
+				if (!note) {
+					const number = chapter.webLinks.size + 1;
+					note = {
+						id: `link-${number}`,
+						refId: `link-ref-${number}`,
+						title: String(number),
+						html: `${escapeXml(new URL(webUrl).hostname.replace(/^www\./, ''))}: <a href="${escapeXml(webUrl)}"><span class="url">${escapeXml(webUrl)}</span></a>`
+					};
+					chapter.webLinks.set(webUrl, note);
+				}
+				link.attr('href', webUrl);
+				link.after(
+					`<sup><a href="${notesFile(chapter.index)}#${note.id}"${first ? ` id="${note.refId}"` : ''} epub:type="noteref">${note.title}</a></sup>`
+				);
+			} else if (link.attr('id')) link.removeAttr('href');
+			else link.replaceWith(link.contents());
 		});
 		return serialize($);
 	};
 
 	const rewrittenChapters = chapters.map((chapter, index) => {
 		const popups = new Map<string, Popup>();
+		const webLinks = new Map<string, Popup>();
 		return {
 			...chapter,
-			html: rewrite(chapter.html, chapter.sourceUrl, { index, popups }),
+			html: rewrite(chapter.html, chapter.sourceUrl, { index, popups, webLinks }),
 			popups: [...popups.values()],
+			webLinks: [...webLinks.values()],
 			notes: chapter.notes.map((note) => {
 				const match = keyOf(normalizeUrl(note.url, chapter.sourceUrl));
 				const bookHref = match && fileByKey.get(match.key);
@@ -206,10 +256,13 @@ export async function materializeLinks(
 	});
 	return {
 		chapters: rewrittenChapters,
-		linked: present.map(({ key, article }) => ({
-			...article,
-			html: rewrite(article.html, article.sourceUrl),
-			back: backByKey.get(key)
-		}))
+		linked: appendix.map(({ key, article }) => {
+			const html = rewrite(article.html, article.sourceUrl);
+			return {
+				...article,
+				html: mode === 'excerpts' ? excerpt(html) : html,
+				back: backByKey.get(key)
+			};
+		})
 	};
 }

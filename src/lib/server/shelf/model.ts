@@ -22,6 +22,8 @@ export type Chapter = {
 	sourceUrl: string;
 	notes: Note[];
 	popups?: Popup[];
+	/** Web links the book doesn't include, numbered so readers without a browser can see the address. */
+	webLinks?: Popup[];
 	/** Groups chapters in the table of contents, e.g. "1 Nephi". */
 	section?: string;
 };
@@ -41,6 +43,8 @@ export type LinkSource = {
 	/** Identity used to fetch each page once, e.g. a scripture chapter plus verse range. */
 	key(url: URL): string;
 	fetch(url: URL): Promise<LinkedArticle>;
+	/** Whether the link is a short passage (a scripture verse) worth a pop-up footnote. */
+	popup?(url: URL): boolean;
 };
 
 export function chapterFile(index: number) {

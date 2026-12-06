@@ -1,4 +1,4 @@
-import type { PageInfo, PageOption } from '../../api';
+import { linkedModes, type LinkedMode, type PageInfo, type PageOption } from '../../api';
 import { buildEpub } from './epub';
 import { fetchBytes, fetchText } from './http';
 import { materializeLinks, normalizeUrl } from './links';
@@ -57,13 +57,30 @@ async function packBook(book: Book): Promise<BuiltBook> {
 	};
 }
 
+const linkedParam: CollectionParam = {
+	name: 'linked',
+	description: `Linked pages: ${linkedModes.join(', ')}; none (the default) keeps them as web links`,
+	required: false
+};
+
+function linkedMode(params: Record<string, string | undefined>) {
+	const mode = params.linked ?? 'none';
+	if (!linkedModes.includes(mode as LinkedMode))
+		throw new Error(`--linked must be one of ${linkedModes.join(', ')}`);
+	return mode as LinkedMode;
+}
+
 function requireParam(params: Record<string, string | undefined>, name: string) {
 	const value = params[name];
 	if (!value) throw new Error(`Missing --${name}`);
 	return value;
 }
 
-async function churchCollectionBook(uri: string, overrides: Partial<Book> = {}) {
+async function churchCollectionBook(
+	uri: string,
+	params: Record<string, string | undefined>,
+	overrides: Partial<Book> = {}
+) {
 	const { title, chapters } = await fetchChurchBook(uri);
 	return packBook({
 		id: slugify(uri),
@@ -71,7 +88,7 @@ async function churchCollectionBook(uri: string, overrides: Partial<Book> = {}) 
 		author: 'The Church of Jesus Christ of Latter-day Saints',
 		publisher: churchPublisher,
 		description: `From the Gospel Library at churchofjesuschrist.org/study${uri}. © Intellectual Reserve, Inc. Personal, non-commercial use.`,
-		...(await materializeLinks(chapters, [scriptureLinks])),
+		...(await materializeLinks(chapters, [scriptureLinks], linkedMode(params))),
 		...overrides
 	});
 }
@@ -95,12 +112,13 @@ const magazineCollections: Collection[] = (Object.keys(magazines) as Magazine[])
 		title: magazines[magazine],
 		permission: 'pending',
 		params: [
-			{ name: 'issue', description: 'Issue as YYYY/MM; defaults to the newest', required: false }
+			{ name: 'issue', description: 'Issue as YYYY/MM; defaults to the newest', required: false },
+			linkedParam
 		],
 		async build(params) {
 			const uri = params.issue ? `/${magazine}/${params.issue}` : await latestIssueUri(magazine);
 			const [, year, month] = uri.split('/').slice(1);
-			return churchCollectionBook(uri, {
+			return churchCollectionBook(uri, params, {
 				title: `${magazines[magazine]}, ${issueName(year, month)}`
 			});
 		},
@@ -151,7 +169,7 @@ async function pagesBook(params: Record<string, string | undefined>) {
 		author: (chapters.length === 1 && first.byline?.replace(/^by\s+/i, '')) || sites.join(', '),
 		publisher: sites.join(', '),
 		description: `Saved from ${pages.map((page) => page.url).join(', ')} on ${date} for personal reading.`,
-		...(await materializeLinks(chapters, linkSources))
+		...(await materializeLinks(chapters, linkSources, linkedMode(params)))
 	});
 }
 
@@ -187,7 +205,8 @@ export const collections: Collection[] = [
 				description: 'URL of any article; pages behind a login need the browser extension',
 				required: false
 			},
-			{ name: 'title', description: 'Book title; defaults to the first page', required: false }
+			{ name: 'title', description: 'Book title; defaults to the first page', required: false },
+			linkedParam
 		],
 		build: pagesBook,
 		match: () => ({ label: 'This page', params: {} })
@@ -196,8 +215,8 @@ export const collections: Collection[] = [
 		id: 'fair-ces-rebuttal',
 		title: 'The CES Letter Rebuttal',
 		permission: 'pending',
-		params: [],
-		async build() {
+		params: [linkedParam],
+		async build(params) {
 			const entries = await fetchSeriesIndex(
 				'https://www.fairlatterdaysaints.org/answers/Sarah_Allen_CES_Response_Posts',
 				'The CES Letter Rebuttal'
@@ -219,7 +238,7 @@ export const collections: Collection[] = [
 				publisher: 'FAIR (fairlatterdaysaints.org)',
 				description:
 					'A 69-part response to the CES Letter, originally published on the FAIR blog, 2021–2022.',
-				...(await materializeLinks(chapters, linkSources))
+				...(await materializeLinks(chapters, linkSources, linkedMode(params)))
 			});
 		},
 		match: (url) =>
@@ -238,9 +257,10 @@ export const collections: Collection[] = [
 				description:
 					'Path after churchofjesuschrist.org/study, e.g. /manual/teaching-in-the-saviors-way-2022',
 				required: true
-			}
+			},
+			linkedParam
 		],
-		build: (params) => churchCollectionBook(requireParam(params, 'uri')),
+		build: (params) => churchCollectionBook(requireParam(params, 'uri'), params),
 		match(url) {
 			const segments = studySegments(url);
 			const uri = segments && publicationUri(segments);
@@ -255,11 +275,12 @@ export const collections: Collection[] = [
 		title: 'Book of Mormon study copy for a topic',
 		permission: 'pending',
 		params: [
-			{ name: 'topic', description: 'Study topic, e.g. "Faith in Jesus Christ"', required: true }
+			{ name: 'topic', description: 'Study topic, e.g. "Faith in Jesus Christ"', required: true },
+			linkedParam
 		],
 		async build(params) {
 			const topic = requireParam(params, 'topic');
-			return churchCollectionBook('/scriptures/bofm', {
+			return churchCollectionBook('/scriptures/bofm', params, {
 				id: `book-of-mormon-study-${slugify(topic)}`,
 				title: `Book of Mormon — Study: ${topic}`,
 				description: `A fresh copy of the Book of Mormon for studying “${topic}”. Highlight everything you find about it. From churchofjesuschrist.org. © Intellectual Reserve, Inc. Personal, non-commercial use.`

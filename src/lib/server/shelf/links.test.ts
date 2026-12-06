@@ -5,6 +5,7 @@ import type { Chapter, LinkSource } from './model';
 const scripture: LinkSource = {
 	handles: (url) => url.hostname === 'www.churchofjesuschrist.org',
 	key: (url) => url.pathname,
+	popup: () => true,
 	fetch: (url) =>
 		Promise.resolve({
 			title: url.pathname === '/long' ? 'Long Chapter' : 'Book 3:2',
@@ -44,17 +45,22 @@ const chapter: Chapter = {
 	]
 };
 
-const book = await materializeLinks([chapter], [fakeSource]);
+const book = await materializeLinks([chapter], [fakeSource], 'full');
 
 describe('materializeLinks', () => {
 	it('fetches each linked page once, aliases and tracking params included', () => {
 		expect(book.linked.map((article) => article.title)).toEqual(['Title of /one', 'Title of /two']);
 	});
 
-	it('points handled links into the book and turns the rest into plain text', () => {
+	it('points handled links into the book and numbers the rest as web links', () => {
 		expect(book.chapters[0].html).toBe(
-			'<p><a href="linked-0001.xhtml" id="linked-ref-1">One</a>, <a href="linked-0001.xhtml">again</a>, elsewhere, broken.</p>'
+			'<p><a href="linked-0001.xhtml" id="linked-ref-1">One</a>, <a href="linked-0001.xhtml">again</a>, <a href="https://elsewhere.org/x">elsewhere</a><sup><a href="notes-001.xhtml#link-1" id="link-ref-1" epub:type="noteref">1</a></sup>, <a href="https://www.fairlatterdaysaints.org/broken">broken</a><sup><a href="notes-001.xhtml#link-2" id="link-ref-2" epub:type="noteref">2</a></sup>.</p>'
 		);
+		expect(book.chapters[0].webLinks?.[0]).toMatchObject({
+			id: 'link-1',
+			refId: 'link-ref-1',
+			html: 'elsewhere.org: <a href="https://elsewhere.org/x"><span class="url">https://elsewhere.org/x</span></a>'
+		});
 	});
 
 	it('links each pulled-in page back to where the main text first mentions it', () => {
@@ -86,7 +92,8 @@ const scriptureBook = await materializeLinks(
 			notes: []
 		}
 	],
-	[scripture]
+	[scripture],
+	'full'
 );
 
 describe('materializeLinks with scripture', () => {
@@ -122,28 +129,72 @@ describe('materializeLinks within one book', () => {
 					notes: []
 				}
 			],
-			[fakeSource]
+			[fakeSource],
+			'full'
 		);
 		expect(book.chapters[0].html).toBe('<p><a href="chapter-002.xhtml">next</a></p>');
 		expect(book.linked).toEqual([]);
 	});
 });
 
+describe('materializeLinks modes', () => {
+	const chapters: Chapter[] = [
+		{
+			title: 'Modes',
+			sourceUrl: 'https://www.fairlatterdaysaints.org/blog/modes',
+			html: '<p><a href="https://www.churchofjesuschrist.org/short">v2</a> <a href="/long-read">read</a></p>',
+			notes: []
+		}
+	];
+	const longRead: LinkSource = {
+		...fakeSource,
+		fetch: (url) =>
+			Promise.resolve({
+				title: 'Long read',
+				html: `<p>${'opening '.repeat(200)}</p><p>${'middle '.repeat(400)}</p><p>end</p>`,
+				sourceUrl: url.href,
+				group: 'FAIR'
+			})
+	};
+
+	it('none keeps pages as web links but still pops up scripture', async () => {
+		const book = await materializeLinks(chapters, [scripture, longRead], 'none');
+		expect(book.linked).toEqual([]);
+		expect(book.chapters[0].popups).toHaveLength(1);
+		expect(book.chapters[0].html).toContain(
+			'<a href="https://www.fairlatterdaysaints.org/long-read">read</a><sup>'
+		);
+	});
+
+	it('excerpts keeps only the opening of a long page', async () => {
+		const [article] = (
+			await materializeLinks(chapters, [scripture, longRead], 'excerpts')
+		).linked.filter((entry) => entry.title === 'Long read');
+		expect(article.html).toContain('opening');
+		expect(article.html).not.toContain('end');
+		expect(article.html).toContain('Excerpt.');
+	});
+});
+
 describe('materializeLinks with image links', () => {
-	it('shows a linked image once, after its paragraph, and keeps the link text', async () => {
+	it('shows a linked image once, after its paragraph', async () => {
 		const { chapters } = await materializeLinks(
 			[
 				{
 					title: 'Images',
 					sourceUrl: 'https://www.fairlatterdaysaints.org/blog/images',
-					html: '<p>See <a href="/a.png">this</a> and <a href="/a.png">again</a>.</p><p><a href="/answers/File:B.jpg">B</a></p>',
+					html: '<p>See <a href="/a.png">this</a> and <a href="/a.png">again</a>.</p><p><a href="/answers/File:B.jpg">B</a></p><p><a href="https://www.dropbox.com/s/x/C.jpg?dl=0">C</a></p>',
 					notes: []
 				}
 			],
-			[]
+			[],
+			'none'
 		);
-		expect(chapters[0].html).toBe(
-			'<p>See this and again.</p><p><img src="https://www.fairlatterdaysaints.org/a.png" alt=""/></p><p>B</p><p><img src="https://www.fairlatterdaysaints.org/answers/Special:FilePath/B.jpg" alt=""/></p>'
-		);
+		expect(chapters[0].html.match(/<img [^>]*>/g)).toEqual([
+			'<img src="https://www.fairlatterdaysaints.org/a.png" alt=""/>',
+			'<img src="https://www.fairlatterdaysaints.org/answers/Special:FilePath/B.jpg" alt=""/>',
+			'<img src="https://www.dropbox.com/s/x/C.jpg?raw=1" alt=""/>'
+		]);
+		expect(chapters[0].html).toContain('</sup>.</p><p><img');
 	});
 });

@@ -27,6 +27,13 @@ export type PageOption = {
 	wantsCapture: boolean;
 };
 
+/**
+ * How a book handles the pages it links to, sent as the `linked` param: `none` keeps
+ * them as web links, `excerpts` adds the opening of each, `full` adds each whole.
+ */
+export const linkedModes = ['none', 'excerpts', 'full'] as const;
+export type LinkedMode = (typeof linkedModes)[number];
+
 export type DeliveryStatus = 'queued' | 'building' | 'sent' | 'ready' | 'failed';
 
 export type DeliverySummary = {

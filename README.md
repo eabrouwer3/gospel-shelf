@@ -20,9 +20,11 @@ server:
 - **Clean chapters:** one chapter per article, with a plain title (no repeated byline or site name).
 - **Sources moved to the back:** citation lists go into a notes section, so you don't have to scroll
   through pages of URLs to reach the next chapter. Each note links back to where you were.
-- **Linked articles included:** pages the text links to (scripture passages, FAIR Answers, Gospel
-  Topics Essays, Interpreter articles) are added as an appendix, one level deep, so links work on
-  readers with no browser. Other links become plain text.
+- **Linked pages, your choice:** by default links stay web links, each with a small numbered note
+  that shows the address (so readers with no browser can still see where it went). Choose
+  **excerpts** or **full** to add the pages Shelf can read (FAIR Answers, Gospel Topics Essays,
+  Interpreter articles…) as an appendix, one level deep, each linking back to where you were.
+  Links to image files show the image.
 - **Scripture pop-ups:** short scripture references open as pop-up footnotes (EPUB 3
   `noteref`), so you read the verse without leaving the page.
 
