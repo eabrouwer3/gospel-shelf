@@ -1,4 +1,4 @@
-# Shelf (repo: gospel-shelf)
+# Shelf
 
 A browser extension plus server that turns what you're reading on the web (an article, a bundle of
 pages, or a whole series, issue or book when a recipe knows the site) into a clean EPUB and delivers

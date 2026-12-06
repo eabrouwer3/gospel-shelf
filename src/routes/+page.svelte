@@ -6,11 +6,11 @@
 </script>
 
 <section class="space-y-4">
-	<h1 class="font-serif text-3xl font-semibold">Gospel reading for your e-reader</h1>
+	<h1 class="font-serif text-3xl font-semibold">Send what you're reading to your e-reader</h1>
 	<p class="text-stone-700">
-		Pick Latter-day Saint books, magazines and articles, and Gospel Shelf formats them for e-ink and
-		sends them to your Kindle or other e-reader. Scripture references pop up in place, and sources
-		move to the back so they don't interrupt your reading.
+		Shelf turns an article, a bundle of pages, or a whole series, issue or book into a clean EPUB
+		and sends it to your Kindle or other e-reader. Sources move to the back so they don't interrupt
+		your reading, and linked pages come along so the links work without a browser.
 	</p>
 
 	{#if form?.sent}

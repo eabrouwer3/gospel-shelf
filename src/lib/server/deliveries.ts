@@ -140,16 +140,16 @@ export async function sendTestDocument(userId: string, deviceId: number) {
 		.where(and(eq(device.id, deviceId), eq(device.userId, userId)));
 	if (!target) throw new Error('Device not found');
 	const epub = await buildEpub({
-		id: `gospel-shelf-test-${target.id}`,
-		title: 'Gospel Shelf test',
-		author: 'Gospel Shelf',
-		publisher: 'Gospel Shelf',
+		id: `shelf-test-${target.id}`,
+		title: 'Shelf test',
+		author: 'Shelf',
+		publisher: 'Shelf',
 		description: 'A test delivery.',
 		chapters: [
 			{
 				title: 'It works',
 				sourceUrl: 'https://shelf.ebrouwer.dev',
-				html: '<p>If you can read this on your e-reader, Gospel Shelf can deliver to it. You can delete this document.</p>',
+				html: '<p>If you can read this on your e-reader, Shelf can deliver to it. You can delete this document.</p>',
 				notes: []
 			}
 		],
@@ -157,9 +157,9 @@ export async function sendTestDocument(userId: string, deviceId: number) {
 	});
 	await emailBook({
 		to: target.address,
-		fileName: 'gospel-shelf-test.epub',
+		fileName: 'shelf-test.epub',
 		bytes: epub,
-		title: 'Gospel Shelf test'
+		title: 'Shelf test'
 	});
 	await db.update(device).set({ testSentAt: new Date() }).where(eq(device.id, deviceId));
 }

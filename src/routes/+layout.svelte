@@ -9,13 +9,13 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>Gospel Shelf</title>
+	<title>Shelf</title>
 </svelte:head>
 
 <div class="min-h-screen bg-stone-50 text-stone-900">
 	<header class="border-b border-stone-200 bg-white">
 		<nav class="mx-auto flex max-w-3xl items-center gap-6 px-4 py-3">
-			<a href={resolve('/')} class="font-serif text-lg font-semibold">Gospel Shelf</a>
+			<a href={resolve('/')} class="font-serif text-lg font-semibold">Shelf</a>
 			{#if data.user}
 				<a href={resolve('/catalog')} class="text-stone-600 hover:text-stone-900">Catalog</a>
 				<a href={resolve('/devices')} class="text-stone-600 hover:text-stone-900">Devices</a>

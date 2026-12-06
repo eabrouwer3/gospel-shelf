@@ -39,7 +39,7 @@ export function emailBook(options: {
 	return sendEmail({
 		to: options.to,
 		subject: options.title,
-		text: `${options.title}, delivered by Gospel Shelf.`,
+		text: `${options.title}, delivered by Shelf.`,
 		attachment: { fileName: options.fileName, bytes: options.bytes }
 	});
 }

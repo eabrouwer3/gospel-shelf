@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const userAgent = 'gospel-shelf (+https://github.com/eabrouwer3/gospel-shelf)';
+const userAgent = 'shelf (+https://github.com/eabrouwer3/shelf)';
 const cacheDir = process.env.SHELF_CACHE_DIR ?? '.cache/http';
 const maxConcurrent = 4;
 

@@ -89,7 +89,7 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 	addPage(
 		'title.xhtml',
 		book.title,
-		`<h1>${escapeXml(book.title)}</h1><p>${escapeXml(book.author)}</p><p class="origin">${escapeXml(book.description)}</p><p class="origin">Published by ${escapeXml(book.publisher)}. Prepared for personal reading by Gospel Shelf.</p>`
+		`<h1>${escapeXml(book.title)}</h1><p>${escapeXml(book.author)}</p><p class="origin">${escapeXml(book.description)}</p><p class="origin">Published by ${escapeXml(book.publisher)}. Prepared for personal reading by Shelf.</p>`
 	);
 
 	const images: ImageAsset[] = [];
@@ -241,7 +241,7 @@ export async function buildEpub(book: Book): Promise<Uint8Array> {
 	const opf = `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="en">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="book-id">urn:gospel-shelf:${escapeXml(book.id)}</dc:identifier>
+    <dc:identifier id="book-id">urn:shelf:${escapeXml(book.id)}</dc:identifier>
     <dc:title>${escapeXml(book.title)}</dc:title>
     <dc:creator>${escapeXml(book.author)}</dc:creator>
     <dc:publisher>${escapeXml(book.publisher)}</dc:publisher>

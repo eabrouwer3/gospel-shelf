@@ -2,9 +2,6 @@
 
 Send what you're reading on the web to your e-reader, as a clean EPUB built for e-ink.
 
-> The repository is still called `gospel-shelf`; it started as a portal for a fixed list of
-> Latter-day Saint books and is growing into a general send-to-e-reader tool.
-
 Shelf is a browser extension (Firefox, Zen, and Chromium browsers), a Claude connector, and a small
 server:
 
@@ -103,8 +100,8 @@ install steps are in [extension/README.md](extension/README.md).
 ```sh
 bun install
 cp .env.example .env    # fill in RESEND_API_KEY and BETTER_AUTH_SECRET
-docker run -d --name gospel-shelf-postgres -p 127.0.0.1:54329:5432 \
-  -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=gospel_shelf postgres:18-alpine
+docker run -d --name shelf-postgres -p 127.0.0.1:54329:5432 \
+  -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=shelf postgres:18-alpine
 bun run db:migrate
 bun dev                 # http://localhost:5173
 ```
@@ -141,7 +138,7 @@ through Resend.
 
 ## Deployment
 
-Runs at https://shelf.ebrouwer.dev on Railway (project `gospel-shelf`), deployed on every push to `main`:
+Runs at https://shelf.ebrouwer.dev on Railway (project `shelf`), deployed on every push to `main`:
 
 - **`web` service:** Railpack builds with `bun run build`, the pre-deploy step runs `bun scripts/migrate.ts`, and the start command is `bun build/index.js`. A volume at `/data` holds the page cache (`SHELF_CACHE_DIR=/data/http`) and downloads (`SHELF_BOOKS_DIR=/data/books`).
 - **`Postgres` service:** Railway's template; `DATABASE_URL` is a reference variable.
@@ -153,5 +150,5 @@ pages fit in one request. `ORIGIN` and `BETTER_AUTH_URL` are the public URL.
 
 ## License
 
-The code is MIT licensed. Content delivered through Gospel Shelf belongs to its publishers and is
+The code is MIT licensed. Content delivered through Shelf belongs to its publishers and is
 subject to their terms.

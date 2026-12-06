@@ -18,8 +18,8 @@ export const auth = betterAuth({
 			sendMagicLink: async ({ email, url }) => {
 				await sendEmail({
 					to: email,
-					subject: 'Sign in to Gospel Shelf',
-					text: `Click to sign in to Gospel Shelf:\n\n${url}\n\nThe link expires in 5 minutes. If you didn't ask to sign in, you can ignore this email.`
+					subject: 'Sign in to Shelf',
+					text: `Click to sign in to Shelf:\n\n${url}\n\nThe link expires in 5 minutes. If you didn't ask to sign in, you can ignore this email.`
 				});
 			}
 		})
