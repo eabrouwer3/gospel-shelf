@@ -7,6 +7,7 @@ import { pageChapter, parseCapturedPages } from './pages';
 import {
 	churchLinks,
 	fetchChurchBook,
+	issueCoverUrl,
 	latestIssueUri,
 	magazines,
 	parseStudyUrl,
@@ -118,8 +119,10 @@ const magazineCollections: Collection[] = (Object.keys(magazines) as Magazine[])
 		async build(params) {
 			const uri = params.issue ? `/${magazine}/${params.issue}` : await latestIssueUri(magazine);
 			const [, year, month] = uri.split('/').slice(1);
+			const coverUrl = await issueCoverUrl(magazine, uri).catch(() => null);
 			return churchCollectionBook(uri, params, {
-				title: `${magazines[magazine]}, ${issueName(year, month)}`
+				title: `${magazines[magazine]}, ${issueName(year, month)}`,
+				coverUrl: coverUrl ?? undefined
 			});
 		},
 		match(url) {

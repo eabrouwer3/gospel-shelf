@@ -67,4 +67,6 @@ export type Book = {
 	description: string;
 	chapters: Chapter[];
 	linked: LinkedArticle[];
+	/** The publisher's own cover image; a plain title cover is drawn when absent. */
+	coverUrl?: string;
 };

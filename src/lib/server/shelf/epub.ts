@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import sharp from 'sharp';
+import { fetchBytes } from './http';
 import { embedImages, removeImages, type ImageAsset } from './images';
 import type { Book, Chapter, Popup } from './model';
 import { chapterFile, linkedArticleFile, notesFile } from './model';
@@ -52,15 +53,28 @@ function wrapTitle(title: string, maxLine = 18) {
 	return lines;
 }
 
-async function renderCover(book: Book) {
-	const titleLines = wrapTitle(book.title)
-		.map((line, i) => `<tspan x="800" dy="${i === 0 ? 0 : 150}">${escapeXml(line)}</tspan>`)
+function tspans(lines: string[], lineHeight: number) {
+	return lines
+		.map((line, i) => `<tspan x="800" dy="${i === 0 ? 0 : lineHeight}">${escapeXml(line)}</tspan>`)
 		.join('');
+}
+
+async function renderCover(book: Book) {
+	if (book.coverUrl) {
+		try {
+			const cover = await sharp(await fetchBytes(book.coverUrl))
+				.jpeg({ quality: 85 })
+				.toBuffer();
+			return new Uint8Array(cover);
+		} catch (error) {
+			console.warn(`Drawing a cover instead of ${book.coverUrl}: ${(error as Error).message}`);
+		}
+	}
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2560">
 <rect width="100%" height="100%" fill="#f4efe6"/>
 <rect x="80" y="80" width="1440" height="2400" fill="none" stroke="#2b2b2b" stroke-width="6"/>
-<text x="800" y="900" font-family="Georgia, serif" font-size="120" text-anchor="middle" fill="#1d1d1d">${titleLines}</text>
-<text x="800" y="2150" font-family="Georgia, serif" font-size="70" text-anchor="middle" fill="#3a3a3a">${escapeXml(book.author)}</text>
+<text x="800" y="900" font-family="Georgia, serif" font-size="120" text-anchor="middle" fill="#1d1d1d">${tspans(wrapTitle(book.title), 150)}</text>
+<text x="800" y="2050" font-family="Georgia, serif" font-size="70" text-anchor="middle" fill="#3a3a3a">${tspans(wrapTitle(book.author, 28), 90)}</text>
 </svg>`;
 	return new Uint8Array(await sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer());
 }

@@ -152,19 +152,34 @@ export const magazines = {
 } as const;
 export type Magazine = keyof typeof magazines;
 
+function magazineSlug(magazine: Magazine) {
+	return magazine === 'ftsoy' ? 'for-the-strength-of-youth' : magazine;
+}
+
 /** Finds the newest issue (e.g. `/liahona/2026/12`) listed on a magazine's landing page, refreshed daily. */
 export async function latestIssueUri(magazine: Magazine) {
-	const landing = await fetchText(
-		`${origin}/study/magazines/${magazine === 'ftsoy' ? 'for-the-strength-of-youth' : magazine}?lang=eng`,
-		{
-			maxAgeSeconds: 24 * 60 * 60
-		}
-	);
+	const landing = await fetchText(`${origin}/study/magazines/${magazineSlug(magazine)}?lang=eng`, {
+		maxAgeSeconds: 24 * 60 * 60
+	});
 	const issues = [
 		...landing.matchAll(new RegExp(`/study(/${magazine}/\\d{4}/\\d{2})\\b`, 'g'))
 	].map((match) => match[1]);
 	if (!issues.length) throw new Error(`No issues found for ${magazine}`);
 	return issues.sort().at(-1)!;
+}
+
+type MagazineCollection = { sections: { entries: { uri: string; src?: string }[] }[] };
+
+/** The issue's printed cover, as listed on the magazine's collection page; null when it isn't listed. */
+export async function issueCoverUrl(magazine: Magazine, uri: string) {
+	const collection = await fetchJson<MagazineCollection>(
+		`${origin}/study/api/v3/language-pages/type/collection?lang=eng&uri=${encodeURIComponent(`/magazines/${magazineSlug(magazine)}`)}`,
+		{ maxAgeSeconds: 24 * 60 * 60 }
+	);
+	const src = collection.sections
+		.flatMap((section) => section.entries)
+		.find((entry) => entry.uri === uri)?.src;
+	return src?.replace(/\/full\/[^/]+\/0\/default/, '/full/!1600,/0/default') ?? null;
 }
 
 export const churchLinks: LinkSource = {
